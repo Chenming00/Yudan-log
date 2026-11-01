@@ -8,6 +8,7 @@ type WeightChartProps = {
 };
 type Standard = 'WHO' | 'CN';
 type ChartMode = 'both' | Standard | 'measured';
+type ChartRange = '30d' | '7d' | 'all';
 type ReferenceSample = { day: number; values: ReturnType<typeof getMaleWeightReferences> };
 type Percentile = 'p3' | 'p50' | 'p97';
 const DAY_MS = 86_400_000;
@@ -18,6 +19,9 @@ const standards = {
 const modes: Array<{ value: ChartMode; label: string }> = [
   { value: 'both', label: '双标准' }, { value: 'WHO', label: 'WHO' },
   { value: 'CN', label: '中国 WS/T' }, { value: 'measured', label: '仅实测' },
+];
+const ranges: Array<{ value: ChartRange; label: string }> = [
+  { value: '30d', label: '近 30 天' }, { value: '7d', label: '近 7 天' }, { value: 'all', label: '全部' },
 ];
 
 function dateDay(value: string) {
@@ -55,21 +59,26 @@ function referenceSegments(samples: ReferenceSample[], standard: Standard) {
 
 export default function WeightChart({ data, birthday, id }: WeightChartProps) {
   const [mode, setMode] = useState<ChartMode>('both');
+  const [range, setRange] = useState<ChartRange>('all');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 640, height: 288 });
-  const measurements = useMemo(() => data.flatMap((item) => {
+  const allMeasurements = useMemo(() => data.flatMap((item) => {
     const day = dateDay(item.date);
     return day !== null && Number.isFinite(item.weight) && item.weight > 0 ? [{ ...item, day }] : [];
   }).sort((a, b) => a.day - b.day), [data]);
-  const hasMeasurements = measurements.length > 0;
+  const hasMeasurements = allMeasurements.length > 0;
   const birthDay = dateDay(birthday);
-  const startMeasurement = measurements[0]?.day ?? birthDay ?? 0;
-  const endMeasurement = measurements[measurements.length - 1]?.day ?? startMeasurement;
+  const startMeasurement = allMeasurements[0]?.day ?? birthDay ?? 0;
+  const endMeasurement = allMeasurements[allMeasurements.length - 1]?.day ?? startMeasurement;
+  const rangeDays = range === 'all' ? null : range === '7d' ? 7 : 30;
+  // Include the latest measurement day, and avoid extending short ranges before birth.
+  const rangeStart = rangeDays === null ? startMeasurement : Math.max(Math.min(birthDay ?? startMeasurement, startMeasurement), endMeasurement - rangeDays + 1);
+  const measurements = useMemo(() => allMeasurements.filter((item) => item.day >= rangeStart), [allMeasurements, rangeStart]);
   const singleDate = startMeasurement === endMeasurement;
-  const startDay = singleDate ? Math.min(startMeasurement, Math.max(startMeasurement - 7, birthDay ?? startMeasurement - 7)) : startMeasurement;
-  const endDay = singleDate ? Math.max(startMeasurement + 7, startDay + 14) : endMeasurement;
+  const startDay = rangeDays !== null ? rangeStart : singleDate ? Math.min(startMeasurement, Math.max(startMeasurement - 7, birthDay ?? startMeasurement - 7)) : startMeasurement;
+  const endDay = rangeDays !== null ? endMeasurement : singleDate ? Math.max(startMeasurement + 7, startDay + 14) : endMeasurement;
   const samples = useMemo(() => referenceSamples(birthday, startDay, endDay), [birthday, startDay, endDay]);
 
   useEffect(() => {
@@ -103,7 +112,7 @@ export default function WeightChart({ data, birthday, id }: WeightChartProps) {
   const padding = { top: 20, right: 16, bottom: 32, left: 40 };
   const plotWidth = width - padding.left - padding.right;
   const plotHeight = height - padding.top - padding.bottom;
-  const x = (day: number) => padding.left + ((day - startDay) / Math.max(1, endDay - startDay)) * plotWidth;
+  const x = (day: number) => padding.left + (endDay === startDay ? 0.5 : (day - startDay) / (endDay - startDay)) * plotWidth;
   const y = (weight: number) => padding.top + ((domainMaximum - weight) / domainRange) * plotHeight;
   const coordinate = (day: number, weight: number) => `${x(day).toFixed(2)},${y(weight).toFixed(2)}`;
   const measuredPath = measurements.map((item, index) => `${index ? 'L' : 'M'}${coordinate(item.day, item.weight)}`).join(' ');
@@ -125,6 +134,11 @@ export default function WeightChart({ data, birthday, id }: WeightChartProps) {
   const missingStandards = shownStandards.filter((standard) => !samples.some((sample) => sample.values[standard]));
   const partialStandards = shownStandards.filter((standard) => !missingStandards.includes(standard) && samples.some((sample) => !sample.values[standard]));
   const toggleSelectedIndex = (index: number) => setSelectedIndex((current) => current === index ? null : index);
+  const changeRange = (nextRange: ChartRange) => {
+    setRange(nextRange);
+    setSelectedIndex(null);
+    setPreviewIndex(null);
+  };
 
   const handleChartClick = (event: MouseEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -142,10 +156,16 @@ export default function WeightChart({ data, birthday, id }: WeightChartProps) {
   };
 
   return (
-    <div role="region" aria-label="体重标准对照" className="min-w-0" data-chart-mode={mode}>
-      <div role="group" aria-label="选择对照标准" className="mb-4 flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-[#edf1e8] p-1">
-        {modes.map((item) => <button key={item.value} type="button" aria-pressed={mode === item.value} onClick={() => setMode(item.value)} className={`min-h-9 rounded-lg px-2.5 text-[11px] font-medium transition-colors sm:px-3 sm:text-xs ${mode === item.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground hover:bg-white/70 hover:text-primary'}`}>{item.label}</button>)}
+    <div role="region" aria-label="体重标准对照" className="min-w-0" data-chart-mode={mode} data-chart-range={range}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="选择对照标准" className="flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-[#edf1e8] p-1">
+          {modes.map((item) => <button key={item.value} type="button" aria-pressed={mode === item.value} onClick={() => setMode(item.value)} className={`min-h-9 rounded-lg px-2.5 text-[11px] font-medium transition-colors sm:px-3 sm:text-xs ${mode === item.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground hover:bg-white/70 hover:text-primary'}`}>{item.label}</button>)}
+        </div>
+        <div role="group" aria-label="选择时间范围" className="flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-[#edf1e8] p-1">
+          {ranges.map((item) => <button key={item.value} type="button" aria-pressed={range === item.value} aria-controls={`${id}-chart`} onClick={() => changeRange(item.value)} className={`min-h-9 rounded-lg px-2.5 text-[11px] font-medium transition-colors sm:px-3 sm:text-xs ${range === item.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground hover:bg-white/70 hover:text-primary'}`}>{item.label}</button>)}
+        </div>
       </div>
+      <p className="mb-3 text-[11px] text-muted-foreground" aria-live="polite">{dayDate(rangeStart)} — {dayDate(endMeasurement)} · {measurements.length} 次测量</p>
       <div aria-label="图例" className="mb-2 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5"><span className="h-[3px] w-5 rounded-full bg-[#315b46]" />实测体重</span>
         {shownStandards.map((standard) => <span key={standard} className="inline-flex items-center gap-1.5"><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke={standards[standard].color} strokeWidth="2" strokeDasharray={standards[standard].dash} /></svg>{standards[standard].name} P50</span>)}
