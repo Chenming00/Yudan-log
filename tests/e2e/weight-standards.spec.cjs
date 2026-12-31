@@ -15,15 +15,27 @@ for (const width of [360, 1440]) {
       });
       await page.goto(route);
       await expect(page.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
-      const heading = page.getByRole('heading', { name: route === '/' ? '一点一滴，长大的轨迹' : '体重成长曲线', exact: true });
+      const heading = page.getByRole('heading', { name: route === '/' ? '最新体重' : '体重成长曲线', exact: true });
       await heading.scrollIntoViewIfNeeded();
+      if (route === '/') await page.getByRole('button', { name: '成长曲线', exact: true }).click();
       const comparison = page.getByRole('region', { name: '体重标准对照', exact: true });
       await expect(comparison).toBeVisible();
       const svg = comparison.getByRole('group', { name: '体重趋势图，点按图表可查看最近数据点的日期和体重', exact: true });
-      const both = comparison.getByRole('button', { name: '双标准', exact: true });
-      const who = comparison.getByRole('button', { name: 'WHO', exact: true });
-      const china = comparison.getByRole('button', { name: '中国 WS/T', exact: true });
-      const measured = comparison.getByRole('button', { name: '仅实测', exact: true });
+      const modePicker = comparison.getByRole('combobox', { name: '选择对照标准' });
+      const modeButton = (label) => comparison.getByRole('button', { name: label, exact: true });
+      async function selectMode(label) {
+        if (route === '/') await modePicker.selectOption({ label });
+        else await modeButton(label).click();
+      }
+      async function expectMode(label) {
+        if (route === '/') await expect(modePicker.locator('option:checked')).toHaveText(label);
+        else await expect(modeButton(label)).toHaveAttribute('aria-pressed', 'true');
+      }
+      if (route === '/') {
+        await expectMode('仅实测');
+        await expect(svg.locator('[data-standard]')).toHaveCount(0);
+        await selectMode('双标准');
+      }
       const ranges = comparison.getByRole('group', { name: '选择时间范围', exact: true });
       const allDates = ranges.getByRole('button', { name: '全部', exact: true });
       const lastWeek = ranges.getByRole('button', { name: '近 7 天', exact: true });
@@ -33,28 +45,28 @@ for (const width of [360, 1440]) {
       await expect(allDates).toHaveAttribute('aria-pressed', 'true');
       const positions = await points.evaluateAll((items) => items.map((item) => Number(item.getAttribute('cx'))));
       expect((positions[1] - positions[0]) / (positions[2] - positions[0])).toBeCloseTo(4 / 9, 5);
-      await expect(both).toHaveAttribute('aria-pressed', 'true');
+      await expectMode('双标准');
       await expect(svg.locator('[data-standard="WHO"][data-percentile="p50"]')).toHaveCount(1);
       await expect(svg.locator('[data-standard="CN"][data-percentile="p50"]')).toHaveCount(1);
       await comparison.screenshot({ path: testInfo.outputPath(`weight-both-${route === '/' ? 'home' : 'health'}-${width}.png`) });
 
-      await who.click();
-      await expect(who).toHaveAttribute('aria-pressed', 'true');
-      await expect(both).toHaveAttribute('aria-pressed', 'false');
+      await selectMode('WHO');
+      await expectMode('WHO');
+      await expect(comparison).toHaveAttribute('data-chart-mode', 'WHO');
       for (const percentile of ['p3', 'p50', 'p97']) {
         await expect(svg.locator(`[data-standard="WHO"][data-percentile="${percentile}"]`)).toHaveCount(1);
       }
       await expect(svg.locator('[data-standard="CN"]')).toHaveCount(0);
       await comparison.screenshot({ path: testInfo.outputPath(`weight-who-${route === '/' ? 'home' : 'health'}-${width}.png`) });
 
-      await china.click();
-      await expect(china).toHaveAttribute('aria-pressed', 'true');
+      await selectMode('中国 WS/T');
+      await expectMode('中国 WS/T');
       for (const percentile of ['p3', 'p50', 'p97']) {
         await expect(svg.locator(`[data-standard="CN"][data-percentile="${percentile}"]`)).toHaveCount(1);
       }
       await expect(svg.locator('[data-standard="WHO"]')).toHaveCount(0);
-      await measured.click();
-      await expect(measured).toHaveAttribute('aria-pressed', 'true');
+      await selectMode('仅实测');
+      await expectMode('仅实测');
       await expect(svg.locator('[data-standard]')).toHaveCount(0);
       await expect(points).toHaveCount(3);
       await expect(points.last()).toHaveAttribute('aria-label', '2026-08-21，体重 3.56 千克');
@@ -68,16 +80,16 @@ for (const width of [360, 1440]) {
       await expect(points.first()).toHaveAttribute('aria-label', '2026-08-16，体重 3.32 千克');
       await expect(points.last()).toHaveAttribute('aria-label', '2026-08-21，体重 3.56 千克');
       await expect(comparison.getByRole('tooltip')).toHaveCount(0);
-      await expect(measured).toHaveAttribute('aria-pressed', 'true');
+      await expectMode('仅实测');
       await expect(svg.locator('[data-standard]')).toHaveCount(0);
-      await both.click();
+      await selectMode('双标准');
       await expect(svg.locator('[data-standard="WHO"][data-percentile="p50"]')).toHaveCount(1);
       await expect(points).toHaveCount(2);
       await comparison.screenshot({ path: testInfo.outputPath(`weight-week-${route === '/' ? 'home' : 'health'}-${width}.png`) });
       await lastMonth.click();
       await expect(lastMonth).toHaveAttribute('aria-pressed', 'true');
       await expect(points).toHaveCount(3);
-      await expect(both).toHaveAttribute('aria-pressed', 'true');
+      await expectMode('双标准');
       await allDates.click();
       await expect(allDates).toHaveAttribute('aria-pressed', 'true');
       await expect(lastMonth).toHaveAttribute('aria-pressed', 'false');
@@ -92,7 +104,7 @@ for (const width of [360, 1440]) {
   }
 }
 
-async function openWeightFixture(page, records) {
+async function openWeightFixture(page, records, path = '/health') {
   await page.clock.setFixedTime(new Date('2026-09-24T04:00:00Z'));
   await page.addInitScript(() => {
     // This session is accepted only by the intercepted, local-only test service.
@@ -132,16 +144,57 @@ async function openWeightFixture(page, records) {
     if (route.request().method() !== 'GET') writes.push(route.request().url());
     return route.abort();
   });
-  await page.goto('/health');
+  await page.goto(path);
   await expect(page.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '记录体重', exact: true })).toBeVisible();
+  if (path === '/') await page.getByRole('button', { name: '成长曲线', exact: true }).click();
   const comparison = page.getByRole('region', { name: '体重标准对照', exact: true });
   await expect(comparison).toBeVisible();
   const svg = comparison.getByRole('group', { name: '体重趋势图，点按图表可查看最近数据点的日期和体重', exact: true });
   const points = svg.getByRole('button', { name: /体重 .* 千克/ });
   await expect(points).toHaveCount(records.length);
+  if (path === '/') await page.keyboard.press('Escape');
   return { comparison, svg, points, writes, errors };
 }
+
+test('the owner can record a measurement from today and see it in the archive', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const records = [['2026-09-19', 4.35]];
+  const { points, writes, errors } = await openWeightFixture(page, records, '/');
+  const updates = [];
+  await page.route('**/api/yudan/records', (route) => {
+    const command = route.request().postDataJSON();
+    updates.push(command);
+    records.push([command.key, command.changes.weight_kg]);
+    return route.fulfill({ json: { success: true, data: { record: { updated_at: '2026-09-24T00:00:00Z' } } } });
+  });
+  const add = page.getByRole('button', { name: '记录体重', exact: true });
+  await add.press('Enter');
+  const dialog = page.getByRole('dialog', { name: '记录体重' });
+  await expect(dialog.locator('#health-weight-date')).toHaveValue('2026-09-24');
+  await dialog.locator('#health-weight-value').fill('4.625');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
+  expect(updates).toEqual([]);
+  await add.click();
+  await expect(dialog.locator('#health-weight-value')).toHaveValue('4.625');
+  await dialog.getByRole('button', { name: '保存体重' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('已同步', { exact: true })).toBeVisible();
+  expect(updates).toEqual([expect.objectContaining({
+    kind: 'weight', key: '2026-09-24', action: 'save', changes: { weight_kg: 4.625 },
+  })]);
+  await expect(page.getByRole('link', { name: /最新体重/ })).toContainText('较上次 +0.275 kg');
+  await page.getByRole('button', { name: '成长曲线', exact: true }).click();
+  await expect(points).toHaveCount(2);
+  await expect(points.last()).toHaveAttribute('aria-label', '2026-09-24，体重 4.625 千克');
+  await page.getByRole('link', { name: '查看完整档案' }).click();
+  await expect(page.getByRole('heading', { name: '测量记录' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: '4.625 kg' })).toBeVisible();
+  expect(writes).toEqual([]);
+  expect(errors).toEqual([]);
+});
 
 test('weight ranges include their first calendar day and exclude the preceding day', async ({ page }) => {
   const { comparison, svg, points, writes, errors } = await openWeightFixture(page, [

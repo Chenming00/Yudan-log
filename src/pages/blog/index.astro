@@ -1,4 +1,5 @@
 ---
+import '../../styles/journal.css';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BlogList from '../../components/BlogList';
 import { getBlogCardPosts } from '../../lib/astro-blog';
@@ -7,7 +8,7 @@ const posts = await getBlogCardPosts();
 ---
 
 <BaseLayout
-  title="成长 Log"
+  title="成长日志"
   description="用文字记录成长的每一步"
   canonical="/blog"
 >

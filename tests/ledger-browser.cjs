@@ -34,7 +34,7 @@ async function main() {
   assert.equal(saved.data.brand, '测试品牌');
   assert.equal(saved.data.product, '测试奶瓶 240ml');
   assert.ok(saved.data.note.includes('00000012345678901234'));
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
+  await page.getByRole('tab', { name: '明细', exact: true }).click();
   const search = page.getByPlaceholder('搜索品牌、商品、备注、分类或金额...');
   await search.fill('测试品牌');
   const row = page.getByRole('button', { name: /测试品牌 · 测试奶瓶 240ml/ });

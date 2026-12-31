@@ -1,5 +1,5 @@
 ---
-import { ArrowDown, ArrowRight, Bot, CheckCircle2, Copy, PlugZap } from 'lucide-react';
+import { CheckCircle2, Copy } from 'lucide-react';
 import { MCP_EXAMPLES, MCP_TOOLS } from '../lib/mcp-guide';
 import '../styles/code.css';
 
@@ -19,44 +19,32 @@ const troubleshooting = [
 ---
 
 <section id="mcp" aria-labelledby="mcp-title" class="scroll-mt-28 space-y-5">
-  <div class="rounded-[22px] border border-[#dce3d5] bg-[#eaf0e3] p-5 sm:p-7">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-card/80 text-primary">
-          <PlugZap className="h-5 w-5" />
-        </span>
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Connect your AI</p>
-          <h2 id="mcp-title" class="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">用 MCP 连上鱼蛋看板</h2>
-        </div>
-      </div>
-      <span class="rounded-full bg-card/80 px-3 py-1.5 text-[11px] font-medium text-primary">Streamable HTTP · API Key</span>
+  <div class="border-b border-border pb-5">
+    <div class="page-title-row">
+      <h2 id="mcp-title" class="section-title">用 MCP 连上鱼蛋看板</h2>
+      <span class="text-sm text-muted-foreground">Streamable HTTP · API Key</span>
     </div>
-    <p class="mt-4 max-w-3xl text-sm leading-7 text-primary/85">
-      MCP 是 AI 使用外部工具的一种连接方式。接入后，你可以直接对 AI 说“帮我记一笔”或“看看这个月的花费”，由它调用本站的账本和健康记录工具。
-    </p>
-    <div class="mt-5 flex min-w-0 items-start gap-3 rounded-2xl bg-card/80 p-4 sm:items-center">
-      <div class="min-w-0 flex-1">
+    <div class="mt-5 flex min-w-0 flex-wrap items-center gap-3 rounded-xl bg-secondary p-4">
+      <div class="min-w-0">
         <p class="text-xs font-medium text-muted-foreground">正式 MCP 连接地址</p>
         <code id="mcp-endpoint" class="mt-1 block break-all text-sm font-semibold text-foreground">{endpoint}</code>
       </div>
-      <button type="button" data-mcp-copy="mcp-endpoint" aria-label="复制 MCP 地址" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-white transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+      <button type="button" data-mcp-copy="mcp-endpoint" aria-label="复制 MCP 地址" class="inline-flex h-10 w-fit shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-white transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         <Copy className="h-3.5 w-3.5" /><span data-copy-label>复制地址</span>
       </button>
     </div>
-    <p class="mt-3 text-xs leading-6 text-primary/80">
-      当前 <code class="font-mono">/mcp</code> 页面用于阅读指南；配置 AI 客户端时，填写上方以 <code class="font-mono">/api/mcp</code> 结尾的正式连接地址。所有工具都需要 API Key，真实健康记录只在通过认证后返回。
-    </p>
-    <div class="mt-5 flex flex-wrap items-center gap-3">
-      <a href="#quick-start" class="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-medium text-primary-foreground transition hover:bg-primary/90">快速开始<ArrowDown className="h-3.5 w-3.5" /></a>
-      <a href="#mcp-tools" class="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-xs font-medium text-primary transition hover:bg-white/60">查看 {Object.keys(MCP_TOOLS).length} 个工具<ArrowRight className="h-3.5 w-3.5" /></a>
-    </div>
-    <p id="mcp-copy-status" role="status" aria-live="polite" class="mt-2 min-h-5 text-xs text-primary"></p>
+    <p class="mt-3 text-sm leading-7 text-muted-foreground">客户端需要填写上方以 <code>/api/mcp</code> 结尾的地址并提供 API Key。浏览器里的 <code>/mcp</code> 是这篇指南的地址。</p>
+    <nav aria-label="指南目录" class="mt-2 flex flex-wrap gap-x-6">
+      <a href="#quick-start" class="text-link">客户端配置</a>
+      <a href="#examples" class="text-link">使用示例</a>
+      <a href="#mcp-tools" class="text-link">工具列表</a>
+      <a href="#troubleshooting" class="text-link">排查问题</a>
+    </nav>
+    <p id="mcp-copy-status" role="status" aria-live="polite" class="text-sm text-primary"></p>
   </div>
 
-  <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-    <div id="quick-start" class="min-w-0 scroll-mt-28 rounded-[22px] border border-border bg-card p-5 sm:p-7">
-      <p class="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Getting started</p>
+  <div class="grid min-w-0 items-start gap-8 pt-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-14">
+    <div id="quick-start" class="min-w-0 scroll-mt-28">
       <h3 class="mt-1 text-xl font-semibold tracking-tight text-foreground">三步开始使用</h3>
       <ol class="mt-5 space-y-5 text-sm leading-7 text-muted-foreground">
         <li><strong class="font-semibold text-foreground">1. 获取 API Key。</strong>向站点维护者获取，与服务端 API_KEY 一致。不要填写 Supabase Secret Key 或 GitHub 登录令牌。</li>
@@ -64,10 +52,10 @@ const troubleshooting = [
         <li><strong class="font-semibold text-foreground">3. 连接并开始对话。</strong>在客户端启用 yudan-log，确认工具列表出现，再试试下面的对话示例。修改或删除时，先让 AI 查清楚目标记录。</li>
       </ol>
 
-      <details open class="mt-6 min-w-0 rounded-2xl border border-border">
+      <details open class="mt-6 min-w-0 rounded-xl border border-border">
         <summary class="cursor-pointer px-4 py-3.5 text-sm font-semibold text-foreground">Cursor 配置</summary>
         <div class="min-w-0 border-t border-border px-4 pb-4">
-          <p class="mt-3 text-xs leading-6 text-muted-foreground">合并到个人配置 ~/.cursor/mcp.json 的 mcpServers 中，保存后在 MCP 设置里启用服务。</p>
+          <p class="mt-3 text-[13px] leading-6 text-muted-foreground">合并到个人配置 ~/.cursor/mcp.json 的 mcpServers 中，保存后在 MCP 设置里启用服务。</p>
           <div class="code-block">
             <div class="code-toolbar"><span class="code-language">JSON</span><button type="button" data-mcp-copy="mcp-cursor-config" aria-label="复制配置" class="code-copy"><Copy className="h-3.5 w-3.5" /><span data-copy-label>复制配置</span></button></div>
             <pre class="code-content" tabindex="0" aria-label="Cursor MCP 配置"><code id="mcp-cursor-config">{cursorConfig}</code></pre>
@@ -76,10 +64,10 @@ const troubleshooting = [
         </div>
       </details>
 
-      <details class="mt-3 min-w-0 rounded-2xl border border-border">
+      <details class="mt-3 min-w-0 rounded-xl border border-border">
         <summary class="cursor-pointer px-4 py-3.5 text-sm font-semibold text-foreground">Claude Code 命令</summary>
         <div class="min-w-0 border-t border-border px-4 pb-4">
-          <p class="mt-3 text-xs leading-6 text-muted-foreground">替换 Key 后在终端运行，在 Claude Code 内用 /mcp 查看连接状态。该命令会保存到当前用户的 MCP 配置。</p>
+          <p class="mt-3 text-[13px] leading-6 text-muted-foreground">替换 Key 后在终端运行，在 Claude Code 内用 /mcp 查看连接状态。该命令会保存到当前用户的 MCP 配置。</p>
           <div class="code-block">
             <div class="code-toolbar"><span class="code-language">Shell</span><button type="button" data-mcp-copy="mcp-claude-command" aria-label="复制命令" class="code-copy"><Copy className="h-3.5 w-3.5" /><span data-copy-label>复制命令</span></button></div>
             <pre class="code-content" tabindex="0" aria-label="Claude Code MCP 命令"><code id="mcp-claude-command">{claudeCommand}</code></pre>
@@ -87,47 +75,43 @@ const troubleshooting = [
           <a href="https://code.claude.com/docs/en/mcp" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block text-xs font-medium text-primary underline underline-offset-4">Claude Code 官方 MCP 文档 ↗</a>
         </div>
       </details>
-      <p class="mt-4 text-xs leading-6 text-muted-foreground">其他客户端需要支持 Streamable HTTP 和自定义 Authorization 请求头。本接口使用固定 API Key，暂未提供 OAuth 登录。</p>
+      <p class="mt-4 text-[13px] leading-6 text-muted-foreground">其他客户端需要支持 Streamable HTTP 和自定义 Authorization 请求头。本接口使用固定 API Key，暂未提供 OAuth 登录。</p>
     </div>
 
-    <div class="min-w-0 rounded-[22px] border border-[#e8dfcf] bg-[#f2ece1] p-5 sm:p-7">
-      <div class="flex items-center justify-between gap-3">
-        <div><p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#766346]">Just ask</p><h3 class="mt-1 text-xl font-semibold tracking-tight text-foreground">接好后，可以这样说</h3></div>
-        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-card/80 text-[#766346]"><Bot className="h-5 w-5" /></span>
-      </div>
+    <div id="examples" class="min-w-0 scroll-mt-28 rounded-xl bg-[var(--paper)] p-5 sm:p-6">
+      <h3 class="section-title">接好后，可以这样说</h3>
       <ul class="mt-5 space-y-3">
         {MCP_EXAMPLES.map((example) => (
-          <li class="border-l-2 border-[#c5b496] bg-card/60 px-4 py-3 text-sm leading-7 text-foreground">“{example}”</li>
+          <li class="border-l-2 border-[#c5b496] pl-3 text-sm leading-7 text-foreground">“{example}”</li>
         ))}
       </ul>
-      <div class="mt-5 rounded-2xl bg-card/60 p-4">
+      <div class="mt-6 border-t border-[#e1d8c9] pt-4">
         <div class="flex items-center gap-2 text-sm font-semibold text-[#766346]"><CheckCircle2 className="h-4 w-4" />让记录保持准确</div>
-        <p class="mt-2 text-xs leading-6 text-[#766346]/85">金额单位是人民币元，体重单位是公斤，日期按北京时间理解。AI 写入会直接保存到云端；日期、金额和疫苗剂次不清楚时，应先确认再记录。</p>
+        <p class="mt-2 text-[13px] leading-6 text-[#766346]/85">金额单位是人民币元，体重单位是公斤，日期按北京时间理解。AI 写入会直接保存到云端；日期、金额和疫苗剂次不清楚时，应先确认再记录。</p>
       </div>
     </div>
   </div>
 
-  <div id="mcp-tools" class="scroll-mt-28 rounded-[22px] border border-border bg-card p-5 sm:p-7">
-    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Your toolkit</p>
+  <div id="mcp-tools" class="scroll-mt-28 pt-6">
     <h3 class="mt-1 text-xl font-semibold tracking-tight text-foreground">可用的 {Object.keys(MCP_TOOLS).length} 个工具</h3>
     <div class="mt-4 grid gap-x-7 sm:grid-cols-2">
       {Object.entries(MCP_TOOLS).map(([name, tool]) => (
         <div class="min-w-0 border-t border-border py-4">
           <div class="flex flex-wrap items-center gap-2">
             <h4 class="text-sm font-semibold text-foreground">{tool.title}</h4>
-            <span class:list={['rounded-full px-2 py-0.5 text-[10px] font-medium', tool.readOnly ? 'bg-white text-muted-foreground' : 'bg-secondary text-primary']}>{tool.readOnly ? '只读' : '写入'}</span>
+            <span class:list={['rounded-full px-2 py-0.5 text-xs font-medium', tool.readOnly ? 'bg-white text-muted-foreground' : 'bg-secondary text-primary']}>{tool.readOnly ? '只读' : '写入'}</span>
           </div>
           <code class="mt-1 block break-all text-xs text-primary">{name}</code>
-          <p class="mt-1 text-xs leading-6 text-muted-foreground">{tool.summary}</p>
+          <p class="mt-1 text-[13px] leading-6 text-muted-foreground">{tool.summary}</p>
         </div>
       ))}
     </div>
-    <details class="mt-5 rounded-2xl border border-border">
+    <details id="troubleshooting" class="mt-5 rounded-xl border border-border">
       <summary class="cursor-pointer px-4 py-3.5 text-sm font-semibold text-foreground">连不上或保存失败时</summary>
       <dl class="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
-        <div class="sm:col-span-2"><dt class="text-sm font-medium text-foreground">写入与重试</dt><dd class="mt-1 text-xs leading-6 text-muted-foreground">工具要求每次写入携带唯一 request_id，同一次操作重试保持编号和内容不变。更新账单携带 version，健康记录携带 updated_at，新健康记录使用 null。</dd></div>
+        <div class="sm:col-span-2"><dt class="text-sm font-medium text-foreground">写入与重试</dt><dd class="mt-1 text-[13px] leading-6 text-muted-foreground">工具要求每次写入携带唯一 request_id，同一次操作重试保持编号和内容不变。更新账单携带 version，健康记录携带 updated_at，新健康记录使用 null。</dd></div>
         {troubleshooting.map((item) => (
-          <div><dt class="text-sm font-medium text-foreground">{item.title}</dt><dd class="mt-1 text-xs leading-6 text-muted-foreground">{item.body}</dd></div>
+          <div><dt class="text-sm font-medium text-foreground">{item.title}</dt><dd class="mt-1 text-[13px] leading-6 text-muted-foreground">{item.body}</dd></div>
         ))}
       </dl>
     </details>

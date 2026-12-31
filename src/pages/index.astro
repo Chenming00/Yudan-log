@@ -1,6 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import YudanDashboard from '../components/yudan/page';
+import { getBlogCardPosts } from '../lib/astro-blog';
+import { isTechnicalPost } from '../lib/journal';
+import { shanghaiToday } from '../lib/health-records';
+
+const stories = (await getBlogCardPosts()).filter((post) => !isTechnicalPost(post)).slice(0, 3);
 
 const supabaseUrl =
   process.env.PUBLIC_SUPABASE_URL ||
@@ -17,13 +22,15 @@ const supabasePublishableKey =
 ---
 
 <BaseLayout
-  title="鱼蛋看板"
-  description="记录鱼蛋的体重趋势与疫苗计划，并对照 WHO 和中国男童生长标准。"
+  title="鱼蛋的小世界"
+  description="读爸爸写给鱼蛋的信，翻翻鱼蛋和咪咪的成长故事，记下每天的变化。"
   canonical="/"
 >
   <YudanDashboard
     client:load
     view="dashboard"
+    initialToday={shanghaiToday()}
+    stories={stories}
     supabaseUrl={supabaseUrl}
     supabasePublishableKey={supabasePublishableKey}
   />

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { WeightChartProps } from './weight-chart';
 const Chart = lazy(() => import('./weight-chart'));
 
-export default function LazyWeightChart(props: { data: Array<{ date: string; weight: number; height: number; head: number }>; birthday: string; id: string }) {
+export default function LazyWeightChart(props: WeightChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -12,6 +13,6 @@ export default function LazyWeightChart(props: { data: Array<{ date: string; wei
     observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
-  const fallback = <p className="flex min-h-72 items-center justify-center p-4 text-sm text-muted-foreground" role="status">正在准备体重曲线…</p>;
+  const fallback = <p className="weight-plot grid place-items-center text-sm text-muted-foreground" role="status">正在准备体重曲线…</p>;
   return <div ref={host} className="w-full min-w-0"><Suspense fallback={fallback}>{visible ? <Chart {...props} /> : fallback}</Suspense></div>;
 }

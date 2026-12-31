@@ -1,11 +1,29 @@
-import { useState } from 'react';
-import { CalendarCheck, CalendarDays, Weight } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { CalendarDays } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { validateHealthDate, validateHealthWeight } from '@/src/lib/health-records';
 import { formatDate } from '@/src/lib/health-model';
 import type { VaccineEntry } from '@/src/lib/health-model';
+
+// These dialogs are lazy-mounted without a Radix Trigger. Keep the invoking control for keyboard users.
+function RecordDialogContent({ children }: { children: ReactNode }) {
+  const [opener] = useState(() => document.activeElement);
+  return (
+    <DialogContent
+      className="max-h-[90dvh] max-w-md rounded-xl p-5 sm:p-7"
+      onCloseAutoFocus={(event) => {
+        if (opener instanceof HTMLElement && opener.isConnected) {
+          event.preventDefault();
+          opener.focus({ preventScroll: true });
+        }
+      }}
+    >
+      {children}
+    </DialogContent>
+  );
+}
 
 function useDraft<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
@@ -30,11 +48,10 @@ function WeightDialog({ userId, today, onWeightOpenChange, onSaveWeight }: { use
   const [field, setField] = useState('');
   return (
     <Dialog open onOpenChange={onWeightOpenChange}>
-      <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-[24px] p-6 sm:p-8">
+      <RecordDialogContent>
         <DialogHeader className="text-left">
-          <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#eaf0e2] text-primary"><Weight className="h-6 w-6" /></span>
           <DialogTitle className="text-xl">记录体重</DialogTitle>
-          <DialogDescription className="leading-6">记下今天的小变化。同一天再次保存会更新体重，其他测量和备注会保留。</DialogDescription>
+          <DialogDescription className="leading-6">同一天再次保存会更新体重，其他测量和备注会保留。</DialogDescription>
         </DialogHeader>
         <form className="mt-2 space-y-5" onSubmit={(event) => {
           event.preventDefault();
@@ -56,7 +73,7 @@ function WeightDialog({ userId, today, onWeightOpenChange, onSaveWeight }: { use
             <Button type="submit">保存体重</Button>
           </div>
         </form>
-      </DialogContent>
+      </RecordDialogContent>
     </Dialog>
   );
 }
@@ -66,9 +83,8 @@ function VaccineDialog({ userId, today, vaccine, onVaccineClose, onSaveVaccine }
   const [error, setError] = useState('');
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onVaccineClose(); }}>
-      <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-[24px] p-6 sm:p-8">
+      <RecordDialogContent>
         <DialogHeader className="text-left">
-          <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#f6eddf] text-[#9b794b]"><CalendarCheck className="h-6 w-6" /></span>
           <DialogTitle className="text-xl">登记实际接种日期</DialogTitle>
           <DialogDescription className="leading-6">记录完成接种的这一天，批号、厂家和备注会保留。</DialogDescription>
         </DialogHeader>
@@ -79,7 +95,7 @@ function VaccineDialog({ userId, today, vaccine, onVaccineClose, onSaveVaccine }
           <div className="grid grid-cols-[1fr_1.5fr] gap-3 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => { try { setDraft(today); } catch { setError('本机存储空间不足。'); } }}>设为今天</Button><Button type="submit">保存记录</Button></div>
           {vaccine.doneDate && <Button type="button" variant="ghost" className="w-full text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => { if (onSaveVaccine(vaccine, '')) { clear(); onVaccineClose(); } }}>清除实际接种日期</Button>}
         </form>
-      </DialogContent>
+      </RecordDialogContent>
     </Dialog>
   );
 }

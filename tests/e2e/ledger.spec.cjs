@@ -44,6 +44,33 @@ async function installReadFixtures(page, onList = () => {}) {
   });
 }
 
+test('recent transactions open directly and categories filter the selected month', async ({ page }) => {
+  const queries = [];
+  await installReadFixtures(page, (params) => queries.push(Object.fromEntries(params)));
+  await page.route('**/api/monthly?**', (route) => {
+    const result = summary(9);
+    result.data.categoryBreakdown = [
+      { category: '喂养用品', amount: 158, count: 33 },
+      { category: '未分类', amount: 51, count: 3 },
+    ];
+    return route.fulfill({ json: result });
+  });
+  await page.goto('/ledger');
+  await expect(page.getByRole('button', { name: /日常用品/ })).toHaveCount(2);
+  expect(queries[0]).toMatchObject({ limit: '2', year: '2026', month: '9' });
+  await page.getByRole('button', { name: /日常用品0/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('日常用品0');
+  await page.keyboard.press('Escape');
+  await page.getByRole('region', { name: '各类支出占比' }).getByRole('button', { name: /喂养用品/ }).click();
+  await expect(page.getByRole('tab', { name: '明细' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: /日常用品0/ })).toBeVisible();
+  expect(queries.at(-1)).toMatchObject({ year: '2026', month: '9', type: 'expense', category: '喂养用品', limit: '30' });
+  await page.getByRole('tab', { name: '概览' }).click();
+  await page.getByRole('button', { name: '查看明细' }).click();
+  await expect(page.getByRole('button', { name: /日常用品0/ })).toBeVisible();
+  expect(queries.at(-1)).toEqual({ year: '2026', month: '9', limit: '30' });
+});
+
 test('search finds an unloaded row and monthly CSV shares its query', async ({ page }, testInfo) => {
   const queries = [];
   const errors = [];
@@ -51,7 +78,7 @@ test('search finds an unloaded row and monthly CSV shares its query', async ({ p
   await installReadFixtures(page, (params) => queries.push(Object.fromEntries(params)));
   await page.goto('/ledger');
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
+  await page.getByRole('tab', { name: '明细', exact: true }).click();
   await expect(page.getByRole('button', { name: /日常用品0/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /第二页奶瓶/ })).toHaveCount(0);
   await page.getByPlaceholder('搜索品牌、商品、备注、分类或金额...').fill('奶瓶');
@@ -71,7 +98,7 @@ test('empty search can be cleared without losing the filters', async ({ page }) 
   await installReadFixtures(page);
   await page.goto('/ledger');
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
+  await page.getByRole('tab', { name: '明细', exact: true }).click();
   const search = page.getByPlaceholder('搜索品牌、商品、备注、分类或金额...');
   await search.fill('没有这个商品');
   await expect(page.getByRole('button', { name: /日常用品0/ })).toHaveCount(0);
@@ -143,7 +170,7 @@ for (const width of [360, 1440]) {
     });
     await page.route('**/api/daily?**', (route) => route.fulfill({ json: { success: true, data: [rows[0]], hasMore: false, nextCursor: null } }));
     await page.goto('/ledger');
-    await expect(page.getByRole('paragraph').filter({ hasText: /^支出分类$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '支出分类', exact: true })).toBeVisible();
     await expect(page.getByText('¥2,269.00', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '支出日历' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -154,7 +181,7 @@ for (const width of [360, 1440]) {
     const bounds = await dialog.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(dialog).toHaveCount(0);
   });
 }

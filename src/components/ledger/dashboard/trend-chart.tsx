@@ -1,7 +1,6 @@
 "use client";
 
 import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
-import { Button } from "@/components/ui/button";
 import { useState, useMemo } from "react";
 import type { DailyExpense } from "../types";
 import { visibleLedgerDays } from "@/lib/ledger-query-client";
@@ -56,64 +55,42 @@ export function TrendChart({ dailyExpenses, title = "每日支出趋势" }: Tren
   const avgDaily = chartData.length ? totalExpense / chartData.length : 0;
 
   return (
-    <div className="surface-card min-w-0 p-5 sm:p-6">
+    <div className="min-w-0">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="section-title">{title}</p>
+          <h2 className="section-title">{title}</h2>
           <p className="mt-1.5 text-xs text-muted-foreground">
             平均每日 ¥{avgDaily.toFixed(0)}
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg bg-[#eff1eb] p-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`h-7 px-3 text-xs ${
-              timeRange === 7
-                ? "bg-card shadow-sm text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => setTimeRange(7)}
-            aria-pressed={timeRange === 7}
-          >
-            7 天
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`h-7 px-3 text-xs ${
-              timeRange === 'month'
-                ? "bg-card shadow-sm text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => setTimeRange('month')}
-            aria-pressed={timeRange === 'month'}
-          >
-            整月
-          </Button>
+        <div className="tab-line compact" role="group" aria-label="支出趋势时间">
+          <button onClick={() => setTimeRange(7)} aria-pressed={timeRange === 7}>7 天</button>
+          <button onClick={() => setTimeRange('month')} aria-pressed={timeRange === 'month'}>整月</button>
         </div>
       </div>
       <div className="h-56 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%" minHeight={224}>
-          <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+          <AreaChart data={chartData} margin={{ top: 8, right: 24, bottom: 8, left: 0 }}>
             <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 5" vertical={false} />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 10, fill: "var(--color-muted-foreground)" }}
+              tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
               axisLine={false}
               tickLine={false}
-              interval={timeRange === 7 ? 0 : 4}
+              interval="preserveStartEnd"
+              minTickGap={10}
             />
             <YAxis
-              width={52}
-              tick={{ fontSize: 10, fill: "var(--color-muted-foreground)" }}
+              width={56}
+              tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
               axisLine={false}
               tickLine={false}
               tickFormatter={(value) => `¥${value}`}
             />
             <Tooltip content={<CustomTooltip />} />
             <Area
-              type="monotone"
+              type="linear"
+              isAnimationActive={false}
               dataKey="value"
               stroke="var(--color-primary)"
               strokeWidth={2.5}

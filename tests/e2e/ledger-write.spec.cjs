@@ -31,7 +31,7 @@ async function openLedger(page, { blockedStorage = false, transaction = row } = 
 }
 
 async function openEdit(page) {
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
+  await page.getByRole('tab', { name: '明细', exact: true }).click();
   await page.getByRole('button', { name: /测试奶瓶/ }).click();
   await page.getByRole('button', { name: '编辑', exact: true }).click();
   return page.getByRole('dialog', { name: '编辑账单', exact: true });
@@ -155,7 +155,7 @@ test('a delete conflict requires a fresh confirmation before deleting the latest
       : { json: { success: true, data: { ...row, version: 2 }, replayed: false, request_id: input.request_id } });
   });
   await openLedger(page);
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
+  await page.getByRole('tab', { name: '明细', exact: true }).click();
   await page.getByRole('button', { name: /测试奶瓶/ }).click();
   await page.getByRole('button', { name: '删除', exact: true }).click();
   await page.getByRole('button', { name: '确认删除', exact: true }).click();
@@ -174,7 +174,7 @@ test('a delete conflict requires a fresh confirmation before deleting the latest
 
 
 async function openDetail(page, name) {
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
+  await page.getByRole('tab', { name: '明细', exact: true }).click();
   await page.getByRole('button', { name }).click();
   const dialog = page.getByRole('dialog', { name: '账单详情', exact: true });
   await expect(dialog).toBeVisible();

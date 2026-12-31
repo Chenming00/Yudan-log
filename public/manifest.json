@@ -1,21 +1,21 @@
 {
-  "name": "鱼蛋宝宝",
-  "short_name": "鱼蛋宝宝",
-  "description": "记录生活的每一面，用小账本和成长日志沉淀日常、复盘成长。",
+  "name": "鱼蛋的小世界",
+  "short_name": "鱼蛋",
+  "description": "记录鱼蛋的体重、接种、家庭花费和成长故事。",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f7f8f2",
-  "theme_color": "#f7f8f2",
+  "background_color": "#faf9f2",
+  "theme_color": "#faf9f2",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/logo.png",
+      "src": "/yudan-icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/logo.png",
+      "src": "/yudan-icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
@@ -27,18 +27,18 @@
       "url": "/ledger",
       "icons": [
         {
-          "src": "/logo.png",
+          "src": "/yudan-icon-192.png",
           "sizes": "192x192"
         }
       ]
     },
     {
-      "name": "成长 Log",
+      "name": "成长日志",
       "short_name": "日志",
       "url": "/blog",
       "icons": [
         {
-          "src": "/logo.png",
+          "src": "/yudan-icon-192.png",
           "sizes": "192x192"
         }
       ]

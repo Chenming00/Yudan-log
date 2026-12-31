@@ -1,6 +1,5 @@
 ---
 import '../styles/global.css';
-import FloatingNav from '../components/FloatingNav.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import RegisterSW from '../components/RegisterSW.astro';
 
@@ -19,14 +18,14 @@ const siteUrl =
   'http://localhost:3000';
 
 const {
-  title = '鱼蛋看板',
+  title = '鱼蛋的小世界',
   description = '记录鱼蛋的成长、疫苗、喂养护理和生活日常。',
   canonical = '/',
-  image = '/logo.png',
+  image = '/yudan-icon-512.png',
   type = 'website',
 } = Astro.props;
 
-const pageTitle = title === '鱼蛋看板' ? title : `${title} | 鱼蛋看板`;
+const pageTitle = title === '鱼蛋的小世界' ? title : `${title} | 鱼蛋的小世界`;
 const absoluteUrl = new URL(canonical, siteUrl).toString();
 const imageUrl = new URL(image, siteUrl).toString();
 ---
@@ -36,18 +35,20 @@ const imageUrl = new URL(image, siteUrl).toString();
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f7f8f2" />
+    <meta name="theme-color" content="#faf9f2" />
+    <link rel="preload" href="/fonts/yudan-heading.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/fonts/figtree/font.css" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="description" content={description} />
     <meta name="keywords" content="鱼蛋,成长记录,疫苗记录,喂养记录,宝宝看板" />
     <link rel="canonical" href={absoluteUrl} />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-home-logo.png" />
+    <link rel="icon" href="/yudan-fish.webp" type="image/webp" />
+    <link rel="apple-touch-icon" href="/yudan-icon-192.png" />
     <title>{pageTitle}</title>
     <meta property="og:type" content={type} />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:site_name" content="鱼蛋看板" />
+    <meta property="og:site_name" content="鱼蛋的小世界" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={absoluteUrl} />
@@ -65,11 +66,14 @@ const imageUrl = new URL(image, siteUrl).toString();
   </head>
   <body class="bg-background font-sans text-foreground">
     <a href="#main-content" class="skip-link">跳至主要内容</a>
-    <FloatingNav activePath={Astro.url.pathname} />
     <div class="site-workspace">
       <SiteHeader activePath={Astro.url.pathname} />
       <div id="main-content" tabindex="-1"><slot /></div>
-      <footer class="site-footer"><span>鱼蛋的小世界</span><span>每一份记录，都是长大的足迹。</span></footer>
+      <footer class="site-footer">
+        <span>鱼蛋的小世界</span>
+        <a href="/about">关于小站</a>
+        <a href="/mcp">MCP 接入</a>
+      </footer>
     </div>
     <RegisterSW />
   </body>

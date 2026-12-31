@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CATEGORIES, categoryEmoji, categoryLabel } from "@/lib/categories";
+import { CATEGORIES, categoryLabel } from "@/lib/categories";
 import { transactionTitle, csvCell } from "@/lib/ledger";
 import { buildLedgerListUrl, shanghaiDateKey, type LedgerListQuery } from "@/lib/ledger-query-client";
 import { collectLedgerPages, ledgerRequestError } from "@/lib/ledger-request-client";
@@ -127,7 +127,7 @@ export function DetailList({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="section-title">收支明细</h2><p className="mt-1 text-xs text-muted-foreground">日常的小事，都有迹可循。</p></div>
+        <h2 className="section-title">收支明细</h2>
         {transactions.length > 0 && <span className="rounded-full bg-[#edf0e9] px-3 py-1 text-[11px] text-muted-foreground">已加载 {transactions.length} 条</span>}
       </div>
       <div className="relative">
@@ -169,7 +169,6 @@ export function DetailList({
               <div className="divide-y divide-border/60">
                 {group.items.map((transaction) => (
                   <Button key={transaction.id} variant="outline" onClick={() => onSelect(transaction)} className="h-auto w-full justify-start gap-3 rounded-lg border-0 bg-transparent px-2 py-4 text-left shadow-none hover:bg-[#f5f6f1] sm:gap-4 sm:px-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eff1eb] text-lg">{categoryEmoji(transaction.category)}</span>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-foreground truncate">{transactionTitle(transaction)}</p>
                       <p className="text-xs text-muted-foreground mt-0.5 truncate">{categoryLabel(transaction.category)} · {transaction.transaction_time ? formatDate(transaction.transaction_time) : `购买时间未知 · 录入于 ${formatDate(transaction.created_at)}`}</p>

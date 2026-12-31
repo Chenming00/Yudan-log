@@ -45,7 +45,7 @@ for (const width of [360, 1280]) {
     expect(errors).toEqual([]);
     expect(productionRequests).toEqual([]);
     await guide.screenshot({ path: testInfo.outputPath(`mcp-guide-${width}.png`) });
-    await navigation.getByRole('link', { name: width < 1024 ? '关于' : '关于小站', exact: true }).click();
+    await (width < 1024 ? page.getByRole('banner') : navigation).getByRole('link', { name: width < 1024 ? '关于' : '关于小站', exact: true }).click();
     await expect(page).toHaveURL(/\/about$/);
     await page.getByRole('link', { name: 'MCP 接入指南', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'MCP 接入指南', exact: true })).toBeVisible();

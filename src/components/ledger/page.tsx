@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, lazy, useState, useEffect, useCallback, useMemo } from "react";
-import { Settings, Plus, ChevronLeft, ChevronRight, CalendarDays, LockKeyhole, WalletCards } from "lucide-react";
+import { Settings, Plus, ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { isGitHubProvider, isOwnerEmail } from "@/lib/auth";
 import { getBrowserSupabaseClient } from "@/lib/supabase-browser";
@@ -9,7 +9,7 @@ import { buildLedgerListUrl, shanghaiMonthKey, type LedgerListQuery } from "@/li
 import { fetchLedgerPage, fetchLedgerPayload, mergeLedgerPages, type LedgerPageResult } from "@/lib/ledger-request-client";
 import { readLedgerStorage, writeLedgerStorage } from "@/lib/ledger-mutation-client";
 import { useLedgerDebouncedValue, useLedgerResource } from "./use-ledger-resource";
-import { SummaryCards } from "./dashboard/summary-cards";
+import { MonthlySummary } from "./dashboard/summary-cards";
 import { DetailList } from "./dashboard/detail-list";
 import { TransactionDialog } from "./components/transaction-dialog";
 import { AddDialog } from "./components/add-dialog";
@@ -17,14 +17,13 @@ import { SettingsDialog } from "./components/settings-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card } from "@/components/ui/card";
+import { CategoryBreakdown } from "./dashboard/category-breakdown";
+import { RecentTransactions } from "./dashboard/recent-transactions";
+import "@/src/styles/ledger.css";
 import type { Transaction, MonthlyData } from "./types";
 
 const TrendChart = lazy(() =>
   import("./dashboard/trend-chart").then((module) => ({ default: module.TrendChart }))
-);
-const CategoryBreakdown = lazy(() =>
-  import("./dashboard/category-breakdown").then((module) => ({ default: module.CategoryBreakdown }))
 );
 const CalendarHeatmap = lazy(() =>
   import("./dashboard/calendar-heatmap").then((module) => ({ default: module.CalendarHeatmap }))
@@ -37,25 +36,14 @@ interface LedgerPageProps {
 
 function LoadingSkeleton() {
   return (
-    <div aria-label="月度汇总加载中" className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-[1.25fr_1fr_1fr]">
-        {[0, 1, 2].map((index) => <Card key={index} className={`gap-0 p-6 shadow-none ${index === 0 ? "col-span-2 xl:col-span-1" : ""}`}>
-          <Skeleton className="mb-5 h-4 w-20" />
-          <Skeleton className="mb-5 h-10 w-3/4" />
-          <Skeleton className="h-3 w-24" />
-        </Card>)}
+    <div aria-label="月度汇总加载中" className="space-y-5 py-8">
+      <Skeleton className="h-6 w-28" />
+      <Skeleton className="h-14 w-56" />
+      <div className="grid gap-6 border-t border-border pt-6 md:grid-cols-2">
+        <Skeleton className="h-44" />
+        <Skeleton className="h-44" />
       </div>
-      <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]"><ChartSkeleton /><ChartSkeleton compact /></div>
     </div>
-  );
-}
-
-function ChartSkeleton({ compact = false }: { compact?: boolean }) {
-  return (
-    <Card className="p-5">
-      <Skeleton className="mb-4 h-3 w-24" />
-      <Skeleton className={compact ? "h-40 rounded-xl" : "h-44 rounded-xl"} />
-    </Card>
   );
 }
 
@@ -157,6 +145,12 @@ export default function LedgerPage({
   const detail = useLedgerResource<LedgerPageResult<Transaction>>(activeView === "history" ? queryUrl : null, detailLoader);
   const monthlyData = monthly.data;
   const { reload: reloadMonthly } = monthly;
+  const recentUrl = buildLedgerListUrl({ year, month, search: "", type: "", category: "" }, 2);
+  const recentLoader = useCallback((signal: AbortSignal) => fetchLedgerPage<Transaction>(recentUrl, signal), [recentUrl]);
+  const recent = useLedgerResource<LedgerPageResult<Transaction>>(
+    activeView === "home" && monthlyData?.transactionCount ? recentUrl : null, recentLoader
+  );
+  const { reload: reloadRecent } = recent;
   const { reload: reloadDetail, loadPage } = detail;
   const nextCursor = detail.data?.nextCursor;
   const handleLoadMore = useCallback(() => {
@@ -165,184 +159,125 @@ export default function LedgerPage({
   const handleRefresh = useCallback(() => {
     reloadMonthly();
     reloadDetail();
-  }, [reloadMonthly, reloadDetail]);
+    reloadRecent();
+  }, [reloadMonthly, reloadDetail, reloadRecent]);
+
+  function openDetails(label = "") {
+    setCategory(label);
+    setType(label ? "expense" : "");
+    setSearch("");
+    setViewAll(false);
+    setActiveView("history");
+  }
+
+  function selectTransaction(transaction: Transaction) {
+    setSelectedTransaction(transaction);
+    setDialogOpen(true);
+  }
 
   return (
-    <main className="page-shell">
-      <div className="w-full min-w-0">
-        <header className="mb-8 flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <p className="page-eyebrow">LITTLE THINGS, EVERY DAY</p>
-            <h1 className="page-heading">鱼蛋小账本<span className="ml-3 inline-block h-2 w-2 rounded-full bg-[#d9aa78] align-middle" /></h1>
-            <p className="page-description">把每一份用心，记在生活里。</p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setSettingsOpen(true)}
-              className="h-11 w-11 rounded-xl bg-card text-muted-foreground"
-              aria-label="设置"
-              title={githubAuthorized ? "GitHub 已授权" : canManageTransactions ? "API Key 已授权" : "设置写入权限"}
-            >
-              <Settings className="h-[18px] w-[18px]" />
-            </Button>
-            <Button
-              onClick={() => canManageTransactions ? setAddOpen(true) : setSettingsOpen(true)}
-              className="h-11 rounded-xl px-5"
-              aria-label={canManageTransactions ? "记一笔" : "需要登录或 API Key"}
-              title={canManageTransactions ? "记一笔" : "使用 GitHub 登录或填写 API Key 后记账"}
-            >
-              <Plus className="h-4 w-4" /> 记一笔
-            </Button>
-          </div>
-        </header>
-
-        {storageNotice && <p role="status" className="mb-4 rounded-lg bg-muted p-3 text-sm text-muted-foreground">{storageNotice}</p>}
-
-        {/* 视图切换 + 月份导航 */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
-          <Tabs value={activeView} onValueChange={(value) => setActiveView(value as "home" | "history")}>
-            <TabsList className="h-11 rounded-xl bg-[#e9ede4] p-1">
-              <TabsTrigger value="home" className="h-9 gap-2 rounded-lg px-4 text-sm">
-                <WalletCards className="h-4 w-4" /> 首页
-              </TabsTrigger>
-              <TabsTrigger value="history" className="h-9 gap-2 rounded-lg px-4 text-sm">
-                <CalendarDays className="h-4 w-4" /> 历史
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
-            {!(activeView === "history" && viewAll) && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => navigateMonth(-1)}
-                  className="h-8 w-8 text-muted-foreground"
-                  aria-label="上个月"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="text-sm font-medium text-foreground min-w-[72px] text-center">
-                  {monthLabel}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => navigateMonth(1)}
-                  disabled={isCurrentMonth}
-                  className="h-8 w-8 text-muted-foreground"
-                  aria-label="下个月"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </>
-            )}
-            {activeView === "history" && (
-              <Button
-                variant={viewAll ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setViewAll((v) => !v)}
-                className={viewAll ? "h-8 bg-primary/10 text-xs text-primary" : "h-8 text-xs text-muted-foreground"}
-              >
-                {viewAll ? "按月" : "全部"}
-              </Button>
-            )}
-          </div>
+    <main className="page-shell ledger-page">
+      <header className="page-title-row">
+        <div className="illustrated-title">
+          <img src="/artwork/purse.webp" width="78" height="72" alt="" />
+          <h1 className="page-heading">鱼蛋小账本</h1>
         </div>
+        <div className="flex items-center gap-1.5">
+          <Button variant="ghost" size="icon" onClick={() => setSettingsOpen(true)} aria-label="设置"
+            title={githubAuthorized ? "GitHub 已授权" : canManageTransactions ? "API Key 已授权" : "设置写入权限"}>
+            <Settings size={18} />
+          </Button>
+          <Button onClick={() => canManageTransactions ? setAddOpen(true) : setSettingsOpen(true)}
+            title={canManageTransactions ? "记一笔" : "使用 GitHub 登录或填写 API Key 后记账"}
+            className="gap-1 rounded-full px-3 sm:px-5">
+            <Plus size={17} /> 记一笔
+          </Button>
+        </div>
+      </header>
+      {storageNotice && <p role="status" className="mt-4 rounded-lg bg-muted p-3 text-sm text-muted-foreground">{storageNotice}</p>}
 
-        {/* 内容区域 */}
-        <div className="space-y-4">
-          {activeView === "home" ? (
-              <div key={`home-${selectedMonth}`} className="space-y-5">
-                {monthly.error && (
-                  <Card className="flex flex-col items-start gap-3 p-6 shadow-none sm:p-8" role="alert">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5eadc] text-[#a67c4e]"><WalletCards className="h-6 w-6" /></span>
-                    <h2 className="section-title">暂时没能翻开这个月的账本</h2>
-                    <p className="text-sm leading-6 text-muted-foreground">{monthlyData ? "刷新失败：" : "月度汇总加载失败："}{monthly.error}</p>
-                    <Button variant="outline" size="sm" className="mt-1" onClick={reloadMonthly}>重试月度汇总</Button>
-                  </Card>
-                )}
-                {monthly.status === "loading" && monthlyData && <p role="status" className="text-xs text-muted-foreground">正在刷新月度汇总…</p>}
-                {!monthlyData ? (
-                  monthly.status !== "error" ? <LoadingSkeleton /> : null
-                ) : (
-                  <>
-                    <SummaryCards
-                      monthLabel={isCurrentMonth ? "本月支出" : `${month}月支出`}
-                      totalExpense={monthlyData.totalExpense}
-                      allTimeExpense={monthlyData.allTimeExpense}
-                      prevMonthExpense={monthlyData.prevMonthExpense}
-                      transactionCount={monthlyData.transactionCount}
-                      lastTransaction={monthlyData.lastTransaction}
-                    />
-
-                    {/* lg 双列仪表盘：趋势 + 分类（无分类时趋势独占整行） */}
-                    <Suspense
-                      fallback={
-                        monthlyData.categoryBreakdown.length > 1 ? (
-                          <div className="grid min-w-0 gap-5 xl:grid-cols-[1.15fr_1fr]">
-                            <ChartSkeleton />
-                            <ChartSkeleton compact />
-                          </div>
-                        ) : (
-                          <ChartSkeleton />
-                        )
-                      }
-                    >
-                      {monthlyData.categoryBreakdown.length > 1 ? (
-                        <div className="grid min-w-0 gap-5 xl:grid-cols-[1.15fr_1fr]">
-                          <TrendChart dailyExpenses={monthlyData.dailyExpenses} />
-                          <CategoryBreakdown categoryBreakdown={monthlyData.categoryBreakdown} />
-                        </div>
-                      ) : (
-                        <TrendChart dailyExpenses={monthlyData.dailyExpenses} />
-                      )}
-                    </Suspense>
-
-                    <Suspense fallback={<ChartSkeleton />}>
-                      <CalendarHeatmap
-                        calendarData={monthlyData.calendarData}
-                        year={year}
-                        month={month}
-                      />
-                    </Suspense>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div key="history" className="surface-card min-w-0 p-4 sm:p-6">
-                  <DetailList
-                    transactions={detail.data?.data ?? []}
-                    categories={detail.data?.categories ?? []}
-                    query={query}
-                    search={search}
-                    onSearchChange={setSearch}
-                    onCategoryChange={setCategory}
-                    onTypeChange={setType}
-                    pendingSearch={search.trim() !== debouncedSearch}
-                    loading={detail.status === "loading"}
-                    error={detail.error}
-                    pageError={detail.pageError}
-                    onRetry={reloadDetail}
-                    onSelect={(t) => {
-                      setSelectedTransaction(t);
-                      setDialogOpen(true);
-                    }}
-                    hasMore={detail.data?.hasMore ?? false}
-                    loadingMore={detail.loadingMore}
-                    onLoadMore={handleLoadMore}
-                  />
-              </div>
-            )}
+      <div className="ledger-toolbar">
+        <Tabs value={activeView} onValueChange={(value) => setActiveView(value as "home" | "history")}>
+          <TabsList aria-label="账本视图" className="chapter-tabs">
+            <TabsTrigger value="home">概览</TabsTrigger>
+            <TabsTrigger value="history">明细</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <div className="flex items-center gap-1">
+          {!(activeView === "history" && viewAll) && (
+            <>
+              <Button variant="ghost" size="icon" onClick={() => navigateMonth(-1)} aria-label="上个月"><ChevronLeft size={17} /></Button>
+              <span className="text-sm font-medium sm:text-base">{monthLabel}</span>
+              <Button variant="ghost" size="icon" onClick={() => navigateMonth(1)} disabled={isCurrentMonth} aria-label="下个月"><ChevronRight size={17} /></Button>
+            </>
+          )}
+          {activeView === "history" && (
+            <Button variant={viewAll ? "secondary" : "ghost"} size="sm" onClick={() => setViewAll((v) => !v)} className="px-2">
+              {viewAll ? "按月" : "全部"}
+            </Button>
+          )}
         </div>
       </div>
 
+      {activeView === "home" ? (
+        <div key={selectedMonth}>
+          {monthly.error && (
+            <div className="space-y-3 border-b border-border py-8" role="alert">
+              <h2 className="section-title">{monthlyData ? "刷新失败" : "暂时无法读取本月账单"}</h2>
+              <p className="text-sm text-muted-foreground">
+                {import.meta.env.DEV && (!supabaseUrl || !supabasePublishableKey)
+                  ? "本地还没有连接 Supabase。配置账本数据源并重启开发服务后，就能查看月度支出。"
+                  : monthly.error}
+              </p>
+              <Button variant="outline" size="sm" onClick={reloadMonthly}>重试月度汇总</Button>
+            </div>
+          )}
+          {monthly.status === "loading" && monthlyData && <p role="status" className="mt-4 text-sm text-muted-foreground">正在刷新月度汇总…</p>}
+          {!monthlyData ? (monthly.status !== "error" && <LoadingSkeleton />) : (
+            <>
+              <MonthlySummary monthLabel={isCurrentMonth ? "本月支出" : `${month}月支出`} data={monthlyData} />
+              <div className="ledger-columns">
+                <CategoryBreakdown categoryBreakdown={monthlyData.categoryBreakdown} onSelect={openDetails} />
+                <RecentTransactions transactions={recent.data?.data.slice(0, 2) ?? []} loading={recent.status === "loading"}
+                  error={recent.error} onSelect={selectTransaction} onSeeAll={() => openDetails()} onRetry={reloadRecent} />
+              </div>
+              <div className="ledger-columns ledger-charts">
+                <Suspense fallback={<Skeleton className="h-64" />}>
+                  <TrendChart dailyExpenses={monthlyData.dailyExpenses} />
+                </Suspense>
+                <Suspense fallback={<Skeleton className="h-64" />}>
+                  <CalendarHeatmap calendarData={monthlyData.calendarData} year={year} month={month} />
+                </Suspense>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="min-w-0 pt-6">
+          <DetailList
+            transactions={detail.data?.data ?? []}
+            categories={detail.data?.categories ?? []}
+            query={query}
+            search={search}
+            onSearchChange={setSearch}
+            onCategoryChange={setCategory}
+            onTypeChange={setType}
+            pendingSearch={search.trim() !== debouncedSearch}
+            loading={detail.status === "loading"}
+            error={detail.error}
+            pageError={detail.pageError}
+            onRetry={reloadDetail}
+            onSelect={selectTransaction}
+            hasMore={detail.data?.hasMore ?? false}
+            loadingMore={detail.loadingMore}
+            onLoadMore={handleLoadMore}
+          />
+        </div>
+      )}
+
       {!canManageTransactions && (
         <p className="mt-6 flex items-center justify-center gap-2 text-xs leading-5 text-muted-foreground">
-          <LockKeyhole className="h-3.5 w-3.5 shrink-0" /> 当前为只读浏览，登录后就可以记录新的花费。
+          <LockKeyhole className="h-3.5 w-3.5 shrink-0" /> 当前为只读浏览。授权登录或设置 API Key 后可以记账。
         </p>
       )}
 

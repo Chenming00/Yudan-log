@@ -1,10 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { CalendarDays } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { transactionTitle } from "@/lib/ledger";
 import { categoryLabel } from "@/lib/categories";
@@ -76,17 +74,16 @@ export function CalendarHeatmap({ calendarData, year, month }: CalendarHeatmapPr
 
   return (
     <>
-      <Card className="grid gap-6 p-5 shadow-none sm:p-6 lg:grid-cols-[190px_1fr] lg:gap-8">
-        <div className="flex flex-col items-start">
-          <span className="mb-4 hidden h-12 w-12 items-center justify-center rounded-2xl bg-[#e9eee4] text-primary lg:flex"><CalendarDays className="h-6 w-6" /></span>
+      <section className="min-w-0">
+        <div className="page-title-row">
           <h2 className="section-title">支出日历</h2>
-          <p className="mt-2 text-xs leading-6 text-muted-foreground">{year} 年 {month} 月的生活足迹。<br className="hidden lg:block" />点击日期，回看当天的花费。</p>
-          <div className="mt-5 flex items-center gap-1.5 text-[11px] text-muted-foreground lg:mt-auto lg:pt-6" aria-label="颜色越深，支出越多">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label="颜色越深，支出越多">
             <span className="mr-1">少</span>
             {["#f3f5ef", "#e4ebdd", "#cedcbe", "#a9c194", "#67885c", "#3f6348"].map((color) => <span key={color} className="h-3 w-3 rounded-sm" style={{ backgroundColor: color }} />)}
             <span className="ml-1">多</span>
           </div>
         </div>
+        <p className="mb-3 mt-1 text-xs text-muted-foreground">选择日期查看当天的花费</p>
         <div className="min-w-0">
         <div className="mb-2 grid grid-cols-7 gap-1.5 sm:gap-2">
           {WEEKDAY_LABELS.map((label) => (
@@ -109,7 +106,7 @@ export function CalendarHeatmap({ calendarData, year, month }: CalendarHeatmapPr
                 variant="ghost"
                 onClick={() => setSelectedDate(`${monthKey}-${String(day).padStart(2, "0")}`)}
                 aria-label={`${year}年${month}月${day}日，支出${amount}元`}
-                className={`h-12 rounded-lg p-0 flex flex-col items-center justify-center gap-1 text-xs sm:h-14 ${heat.bg} ${
+                className={`h-11 rounded-md p-0 flex flex-col items-center justify-center gap-1 text-xs sm:h-12 ${heat.bg} ${
                   isToday ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : ""
                 } cursor-pointer hover:ring-2 hover:ring-primary/30 hover:ring-offset-1 hover:ring-offset-card active:scale-95`}
               >
@@ -126,11 +123,11 @@ export function CalendarHeatmap({ calendarData, year, month }: CalendarHeatmapPr
           })}
         </div>
         </div>
-      </Card>
+      </section>
 
       {/* 当日详情弹窗 */}
       <Dialog open={selectedDay !== null} onOpenChange={(open) => { if (!open) setSelectedDate(null); }}>
-        <DialogContent className="max-w-md rounded-3xl max-h-[80dvh] flex flex-col">
+        <DialogContent className="max-w-md rounded-xl max-h-[80dvh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-base">
               {year}年{month}月{selectedDay}日

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { shanghaiToday } from '@/src/lib/health-records';
 
-export function useShanghaiToday() {
-  const [today, setToday] = useState(() => shanghaiToday());
+export function useShanghaiToday(initialToday: string) {
+  // Hydrate the same illustration and dates, then catch up if the day changed.
+  const [today, setToday] = useState(initialToday);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {

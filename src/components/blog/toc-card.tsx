@@ -41,7 +41,7 @@ export function TocCard({ headings, defaultOpen = true }: { headings: BlogHeadin
   if (headings.length === 0) return null;
 
   return (
-    <Card className="flex max-h-[calc(100dvh-var(--shell-header-height)-3rem)] xl:max-h-[calc(100dvh-var(--shell-header-height)-16rem)] flex-col overflow-hidden rounded-2xl border-border bg-card p-5 shadow-none">
+    <Card className="flex max-h-[calc(100dvh-var(--shell-header-height)-3rem)] xl:max-h-[calc(100dvh-var(--shell-header-height)-16rem)] flex-col overflow-hidden gap-0 rounded-xl border-border bg-transparent p-4 shadow-none xl:rounded-none xl:border-0 xl:border-l xl:px-5 xl:py-1">
       <Button
         type="button"
         variant="ghost"
@@ -64,7 +64,7 @@ export function TocCard({ headings, defaultOpen = true }: { headings: BlogHeadin
             <a
               key={heading.id}
               href={`#${heading.id}`}
-              className={`text-xs leading-6 py-2 min-h-[40px] flex items-center rounded-lg transition-all duration-200 ${
+              className={`text-[13px] leading-6 py-2 min-h-[40px] flex items-center rounded-lg transition-all duration-200 ${
                 activeId === heading.id
                   ? 'bg-primary/10 text-primary font-medium'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/50 active:bg-muted/60'

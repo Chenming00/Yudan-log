@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import YudanDashboard from '../components/yudan/page';
+import { shanghaiToday } from '../lib/health-records';
 
 const supabaseUrl =
   process.env.PUBLIC_SUPABASE_URL ||
@@ -24,6 +25,8 @@ const supabasePublishableKey =
   <YudanDashboard
     client:load
     view="health"
+    initialToday={shanghaiToday()}
+    initialTab={Astro.url.searchParams.get('tab') ?? undefined}
     supabaseUrl={supabaseUrl}
     supabasePublishableKey={supabasePublishableKey}
   />

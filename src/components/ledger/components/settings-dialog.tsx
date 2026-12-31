@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CircleUserRound, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
-import { OWNER_EMAIL } from '@/lib/auth';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -65,7 +64,7 @@ export function SettingsDialog({
                 <p className="mt-1 break-all text-xs leading-5 text-muted-foreground">
                   {githubEmail
                     ? `${githubEmail}${githubAuthorized ? '，已获得写入权限' : '，没有写入权限'}`
-                    : `仅 ${OWNER_EMAIL} 可写入`}
+                    : '请使用已授权的 GitHub 账号登录'}
                 </p>
               </div>
             </div>

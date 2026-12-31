@@ -1,20 +1,35 @@
 ---
-import { CalendarDays, ChevronRight, Heart } from 'lucide-react';
+import FloatingNav from './FloatingNav.astro';
+import { CalendarDays } from 'lucide-react';
 interface Props { activePath: string }
 const { activePath } = Astro.props;
-const section = activePath.startsWith('/health') ? '保健档案'
-  : activePath.startsWith('/ledger') ? '鱼蛋小账本'
-  : activePath.startsWith('/blog') ? '成长日志'
-  : activePath === '/mcp' || activePath.startsWith('/mcp/') ? 'MCP 接入'
-  : activePath.startsWith('/about') ? '关于小站' : '成长看板';
-const date = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+const date = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'short',
+}).format(new Date()).replace('周', '  周');
 ---
+
 <header class="site-header">
-  <div class="site-breadcrumb"><span>鱼蛋的小世界</span><ChevronRight size={13} /><strong>{section}</strong></div>
-  <a class="mobile-brand" href="/" aria-label="鱼蛋看板首页"><img src="/apple-home-logo.png" alt="" width="34" height="34" /><span>鱼蛋的小世界<span class="brand-dot">.</span></span></a>
-  <div class="site-header-right"><span class="header-motto"><Heart size={14} /> 把爱写进每一天</span><span class="header-date"><CalendarDays size={15} /><time data-local-date>{date}</time></span><span class="mobile-section">{section}</span></div>
+  <div class="site-header-inner">
+    <a href="/" aria-label="鱼蛋的小世界首页" class="site-brand">
+      <img src="/yudan-fish.webp" width="192" height="127" alt="" />
+      鱼蛋的小世界
+    </a>
+    <FloatingNav activePath={activePath} />
+    <div class="site-tools">
+      <time data-local-date><CalendarDays size={17} aria-hidden="true" /><span>{date}</span></time>
+      <a href="/about" aria-current={activePath.startsWith('/about') ? 'page' : undefined}>关于</a>
+    </div>
+  </div>
 </header>
+
 <script>
-  const display = document.querySelector('[data-local-date]');
-  if (display) display.textContent = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+  const date = document.querySelector('[data-local-date] span');
+  const format = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'short',
+  });
+  function updateDate() {
+    if (date) date.textContent = format.format(new Date()).replace('周', '  周');
+  }
+  updateDate();
+  document.addEventListener('visibilitychange', updateDate);
 </script>
