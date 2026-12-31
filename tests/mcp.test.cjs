@@ -72,7 +72,8 @@ function fixture() {
   }
   const tool = (name, args, options) => invoke({ method: 'tools/call', params: { name, arguments: args } }, options);
   const { createYudanMcpServer: createServer } = load(path.resolve(__dirname, '../src/lib/mcp-server.ts'));
-  return { invoke, tool, calls, state, createServer };
+  const { MCP_TOOLS: guide } = load(path.resolve(__dirname, '../src/lib/mcp-guide.ts'));
+  return { invoke, tool, calls, state, createServer, guide };
 }
 
 test('MCP protects discovery and tools, rejects foreign origins, and requires POST', async () => {
@@ -102,7 +103,12 @@ test('MCP negotiates legacy clients statelessly and advertises validated, annota
   assert.equal(initialized.response.headers.get('mcp-session-id'), null);
   const { data } = await f.invoke({ method: 'tools/list' });
   const tools = data.result.tools;
-  assert.equal(tools.length, 10);
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), Object.keys(f.guide).sort());
+  assert.equal(tools.length, 12);
+  for (const tool of tools) {
+    assert.equal(tool.annotations.readOnlyHint, f.guide[tool.name].readOnly);
+    assert.equal(tool.inputSchema.additionalProperties, false);
+  }
   assert.equal(tools.find((tool) => tool.name === 'get_dashboard').annotations.readOnlyHint, true);
   assert.equal(tools.find((tool) => tool.name === 'delete_transaction').annotations.destructiveHint, true);
   assert.ok(tools.find((tool) => tool.name === 'save_weight').inputSchema.required.includes('expected_updated_at'));
@@ -110,19 +116,41 @@ test('MCP negotiates legacy clients statelessly and advertises validated, annota
   assert.equal(f.calls.length, 0);
 });
 
+test('connection checks require authentication and return a Shanghai date without reading records', async () => {
+  const f = fixture();
+  assert.equal((await f.tool('check_connection', {}, { auth: false })).response.status, 401);
+  const { data } = await f.tool('check_connection', {});
+  const result = data.result.structuredContent;
+  assert.deepEqual(JSON.parse(data.result.content[0].text), result);
+  assert.equal(result.success, true);
+  assert.equal(result.data.connected, true);
+  assert.equal(result.data.database_checked, false);
+  assert.equal(result.data.time_zone, 'Asia/Shanghai');
+  assert.match(result.data.today, /^\d{4}-\d\d-\d\d$/);
+  assert.ok(!JSON.stringify(result).includes(token));
+  assert.equal(f.calls.length, 0);
+});
+
 test('MCP forwards filters and every operation only to the expected existing handler', async () => {
   const f = fixture();
+  const range = { start_date: '2026-09-25', end_date: '2026-10-01' };
   const operations = [
     ['list_transactions', { year: 2026, month: 10, q: '奶粉 & 奶瓶', limit: 2, cursor: 'opaque-cursor' }, 'GET', '/api/list'],
+    ['list_transactions', { ...range, type: 'income', category: '退款', q: '商品', limit: 3 }, 'GET', '/api/list'],
     ['get_monthly_summary', { year: 2026, month: 10 }, 'GET', '/api/monthly'],
     ['add_transaction', { request_id: requestId, amount: 29.9, type: 'expense', brand: '品牌', product: '奶瓶', transaction_time: null }, 'POST', '/api/add'],
     ['edit_transaction', { request_id: requestId, id, expected_version: 3, note: '修改', brand: null }, 'PATCH', '/api/edit'],
+    ['edit_transaction', { request_id: requestId, id, expected_version: 3, transaction_time: '2026-09-24T12:00+08:00' }, 'PATCH', '/api/edit'],
+    ['edit_transaction', { request_id: requestId, id, expected_version: 3, transaction_time: '' }, 'PATCH', '/api/edit'],
     ['delete_transaction', { request_id: requestId, id, expected_version: 4 }, 'DELETE', '/api/delete'],
     ['get_dashboard', {}, 'GET', '/api/yudan'],
-    ['get_vaccine_schedule', {}, 'GET', '/api/yudan/vaccines'],
+    ['list_weight_records', { ...range, cursor: '2026-09-30', limit: 2 }, 'GET', '/api/yudan/weight'],
+    ['get_vaccine_schedule', {}, 'GET', '/api/yudan/vaccines', { include_versions: true }],
+    ['get_vaccine_schedule', { ...range, q: '乙肝', status: 'pending' }, 'GET', '/api/yudan/vaccines', { include_versions: true }],
     ['get_care_schedule', {}, 'GET', '/api/yudan/care'],
+    ['get_care_schedule', range, 'GET', '/api/yudan/care'],
   ];
-  for (const [name, input, method, path] of operations) {
+  for (const [name, input, method, path, extra] of operations) {
     const { data, response } = await f.tool(name, input);
     assert.equal(response.status, 200);
     assert.equal(data.result.isError, undefined);
@@ -130,7 +158,7 @@ test('MCP forwards filters and every operation only to the expected existing han
     assert.equal(call.method, method);
     assert.equal(call.path, path);
     assert.equal(call.authorization, `Bearer ${token}`);
-    assert.deepEqual(method === 'GET' ? call.query : call.body, method === 'GET' ? Object.fromEntries(Object.entries(input).map(([key, value]) => [key, String(value)])) : input);
+    assert.deepEqual(method === 'GET' ? call.query : call.body, method === 'GET' ? Object.fromEntries(Object.entries({ ...input, ...extra }).map(([key, value]) => [key, String(value)])) : input);
   }
 });
 
@@ -143,7 +171,7 @@ test('MCP supports per-request discovery and tools in the modern protocol', asyn
   assert.ok(discovery.data.result);
   const tools = await f.invoke({ method: 'tools/list', params: { _meta: meta } }, options);
   assert.equal(tools.response.status, 200, JSON.stringify(tools.data));
-  assert.equal(tools.data.result.tools.length, 10);
+  assert.deepEqual(tools.data.result.tools.map((tool) => tool.name).sort(), Object.keys(f.guide).sort());
   const call = await f.invoke({ method: 'tools/call', params: { _meta: meta, name: 'get_care_schedule', arguments: {} } }, options);
   assert.equal(call.response.status, 200, JSON.stringify(call.data));
   assert.equal(f.calls.at(-1).path, '/api/yudan/care');
@@ -165,12 +193,26 @@ test('MCP rejects unknown tools and invalid arguments before dispatch', async ()
   const f = fixture();
   for (const [name, input] of [
     ['unknown_tool', {}], ['get_dashboard', { url: 'https://evil.test' }],
+    ['check_connection', { token: 'unsupported' }],
+    ['list_transactions', { year: 2026 }], ['list_transactions', { month: 9 }],
+    ['list_transactions', { year: 2026, month: 9, start_date: '2026-09-01', end_date: '2026-09-02' }],
+    ['list_transactions', { start_date: '2026-02-29', end_date: '2026-03-01' }],
+    ['list_weight_records', { cursor: 'invalid' }], ['list_weight_records', { limit: 0 }],
+    ['get_care_schedule', { start_date: '2026-09-01' }],
+    ['get_vaccine_schedule', { start_date: '2026-09-02', end_date: '2026-09-01' }],
+    ['get_vaccine_schedule', { q: '  ' }], ['get_vaccine_schedule', { status: 'other' }],
     ['list_transactions', { limit: 101 }], ['get_monthly_summary', { year: 2026, month: 13 }],
     ['add_transaction', { amount: 1, type: 'expense' }],
+    ['add_transaction', { request_id: requestId, amount: 1.234, type: 'expense' }],
+    ['add_transaction', { request_id: requestId, amount: 2, type: 'income', transaction_time: '2026-09-24T12:00:00' }],
     ['delete_transaction', { request_id: requestId, id }],
+    ['edit_transaction', { request_id: requestId, id, expected_version: 2 }],
     ['edit_transaction', { request_id: requestId, id, expected_version: 0, note: 'x' }],
     ['save_weight', { request_id: requestId, date: '2026-08-12', weight: 3 }],
     ['save_weight', { request_id: requestId, date: '2026-08-12', weight: '3', expected_updated_at: null }],
+    ['save_weight', { request_id: requestId, date: '2026-02-29', weight: 3, expected_updated_at: null }],
+    ['save_weight', { request_id: requestId, date: '9999-01-01', weight: 3, expected_updated_at: null }],
+    ['save_weight', { request_id: requestId, date: '2026-08-12', weight: 3, expected_updated_at: 'yesterday' }],
     ['save_vaccination', { request_id: requestId, actual_date: '2026-08-12', expected_updated_at: null }],
   ]) {
     const { data } = await f.tool(name, input);
@@ -247,10 +289,29 @@ test('MCP keeps actionable conflicts but redacts internal failures', async () =>
   assert.equal(data.result.structuredContent.code, 'LEDGER_MIGRATION_REQUIRED');
   assert.equal(data.result.structuredContent.trace_id, 'trace');
   assert.ok(!JSON.stringify(data).includes('private-service-secret'));
+  assert.doesNotMatch(data.result.content[0].text, /request_id|写入/);
   f.state.fail = true;
   ({ data } = await f.tool('get_dashboard', {}));
   assert.equal(data.result.isError, true);
   assert.ok(!JSON.stringify(data).includes('private-service-secret'));
+  assert.equal(data.result.structuredContent.status, 502);
+});
+
+test('unconfirmed writes preserve request identity without echoing input or service details', async () => {
+  const f = fixture();
+  const input = { request_id: requestId, amount: 2.35, type: 'expense', note: 'sensitive-note' };
+  for (const [status, body, fail] of [[503, { error: 'private-service-secret' }, false], [200, null, false], [200, {}, false], [200, {}, true]]) {
+    Object.assign(f.state, { status, body, fail });
+    const { data } = await f.tool('add_transaction', input);
+    const result = data.result.structuredContent;
+    assert.equal(data.result.isError, true);
+    assert.equal(result.status, status === 503 ? 503 : 502);
+    assert.equal(result.request_id, requestId);
+    assert.match(result.error, /request_id/);
+    assert.deepEqual(JSON.parse(data.result.content[0].text), result);
+    assert.doesNotMatch(JSON.stringify(result), /sensitive-note|private-service-secret/);
+  }
+  assert.equal(f.calls.length, 4);
 });
 
 test('MCP rejects bad JSON, unsupported protocol versions and oversized bodies', async () => {

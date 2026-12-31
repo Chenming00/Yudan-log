@@ -42,7 +42,9 @@
 
 - 使用官方 MCP TypeScript SDK 提供无状态 Streamable HTTP 接口，适合 Vercel 部署
 - 复用 `API_KEY` 认证，所有工具均需 `Authorization: Bearer <API_KEY>`
-- 提供账单查询、月度汇总、新增/编辑/删除账单，以及健康档案、疫苗计划、儿保安排和体重/接种登记共 10 个工具
+- 提供 12 个工具。首次连接可以先调用 `check_connection`，验证密钥并获取北京时间的当前日期，过程不读取家庭记录
+- 账单可按整月或任意起止日期筛选，支持月度支出汇总和增删改。用 `list_weight_records` 查询体重，传 `limit: 1` 只取最新一次
+- 可按日期查询儿保和疫苗计划，按疫苗名称、别名和登记状态缩小范围，也可读取完整健康档案、记录体重和登记接种
 - 写入复用现有 API 校验、幂等回执和并发版本检查，不需要额外数据库迁移
 - 在独立的 [MCP 接入指南](https://cost.ykn.cm/mcp)查看 Cursor、Claude Code 配置、对话示例和排错说明；本地指南在 `http://localhost:4321/mcp`。原 `/about#mcp` 入口保留并指向新页面。
 - 当前为固定 API Key 接入，客户端需要支持自定义 HTTP 请求头；尚未提供 OAuth

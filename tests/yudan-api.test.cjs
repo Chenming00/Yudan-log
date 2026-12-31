@@ -39,14 +39,24 @@ function fixture() {
     constructor(table) { this.table = table; this.filters = []; this.columns = '*'; this.single = false; this.sort = null; this.bounds = null; }
     select(columns) { this.columns = columns; return this; }
     eq(key, value) { this.filters.push([key, value]); return this; }
-    order(key) { this.sort = key; return this; }
+    gte(key, value) { this.filters.push([key, value, 'gte']); return this; }
+    lte(key, value) { this.filters.push([key, value, 'lte']); return this; }
+    lt(key, value) { this.filters.push([key, value, 'lt']); return this; }
+    order(key, { ascending = true } = {}) { this.sort = key; this.ascending = ascending; return this; }
+    limit(count) { return this.range(0, count - 1); }
     range(from, to) { this.bounds = [from, to]; return this; }
     maybeSingle() { this.single = true; return this; }
     then(resolve, reject) {
       calls.push({ kind: 'query', table: this.table, filters: this.filters, columns: this.columns, bounds: this.bounds });
       if (state.tableError === this.table) return Promise.resolve({ data: null, error: new Error('Fixture query failure') }).then(resolve, reject);
-      let rows = (state.tables[this.table] || []).filter((row) => this.filters.every(([key, value]) => row[key] === value));
+      let rows = (state.tables[this.table] || []).filter((row) => this.filters.every(([key, value, op]) => {
+        if (op === 'gte') return row[key] >= value;
+        if (op === 'lte') return row[key] <= value;
+        if (op === 'lt') return row[key] < value;
+        return row[key] === value;
+      }));
       if (this.sort) rows = [...rows].sort((a, b) => a[this.sort] < b[this.sort] ? -1 : a[this.sort] > b[this.sort] ? 1 : 0);
+      if (this.sort && !this.ascending) rows.reverse();
       if (this.bounds) rows = rows.slice(this.bounds[0], this.bounds[1] + 1);
       const columns = this.columns.split(',').map((value) => value.trim());
       const values = rows.map((row) => this.columns === '*' ? { ...row } : Object.fromEntries(columns.map((key) => [key, row[key]])));
@@ -92,7 +102,7 @@ function fixture() {
   }
   const api = load(path.resolve(__dirname, '../src/lib/yudan-api.ts'));
   async function invoke(route, method = 'GET', body, token = apiKey) {
-    const handlers = load(path.resolve(__dirname, `../src/pages/api/yudan/${route}.ts`));
+    const handlers = load(path.resolve(__dirname, `../src/pages/api/yudan/${route.split('?')[0]}.ts`));
     const request = new Request(`https://example.test/api/yudan/${route === 'index' ? '' : route}`, {
       method, headers: token ? { Authorization: `Bearer ${token}` } : {},
       ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
@@ -100,7 +110,25 @@ function fixture() {
     const response = await handlers[method]({ request });
     return { response, body: await response.json() };
   }
-  return { api, client, state, calls, invoke };
+  async function mcp(name, args) {
+    const { ALL } = load(path.resolve(__dirname, '../src/pages/api/mcp.ts'));
+    const url = new URL('https://example.test/api/mcp');
+    const request = new Request(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/call', params: { name, arguments: args } }),
+    });
+    const response = await ALL({ request, url });
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    const { result } = JSON.parse(text.startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: ')).slice(6));
+    assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+    return result;
+  }
+  return { api, client, state, calls, invoke, mcp };
 }
 
 const queries = (f, table) => f.calls.filter((call) => call.kind === 'query' && (!table || call.table === table));
@@ -200,7 +228,7 @@ test('unauthorized requests perform no owner discovery, record reads, or writes,
   const f = fixture();
   await f.api.getOwnerContext();
   f.calls.length = 0;
-  for (const route of ['index', 'vaccines', 'care']) {
+  for (const route of ['index', 'vaccines', 'care', 'weight']) {
     assert.equal((await f.invoke(route, 'GET', undefined, '')).response.status, 401);
   }
   for (const route of ['weight', 'vaccine']) {
@@ -212,6 +240,125 @@ test('unauthorized requests perform no owner discovery, record reads, or writes,
   assert.equal(queries(f).length, 0);
   assert.equal(rpcs(f).length, 0);
   assert.equal(f.calls.some((call) => call.kind === 'owner'), false);
+});
+
+test('weight lookup reads only the requested page for the owner, with exact timestamps for updates', async () => {
+  const f = fixture();
+  const row = (day, user_id = ownerId) => ({
+    id: `row-${day}`, user_id, measured_on: `2026-08-${day}`, weight_kg: '3.080', updated_at: version,
+    note: 'private', height_cm: 55,
+  });
+  f.state.tables.yudan_weight_records = [row(12), row(13), row(14, sessionOwnerId), row(15), row(16), row(17)];
+  const path = 'weight?start_date=2026-08-13&end_date=2026-08-16&limit=2';
+  let result = await f.invoke(path);
+  assert.equal(result.response.status, 200);
+  assert.equal(result.response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(result.body, {
+    success: true, data: [
+      { id: 'row-16', date: '2026-08-16', weight: 3.08, updated_at: version },
+      { id: 'row-15', date: '2026-08-15', weight: 3.08, updated_at: version },
+    ], hasMore: true, nextCursor: '2026-08-15',
+  });
+  assert.equal(queries(f).length, 1);
+  assert.equal(queries(f)[0].table, 'yudan_weight_records');
+  assert.deepEqual(queries(f)[0].bounds, [0, 2]);
+  assert.equal(queries(f)[0].columns, 'id, measured_on, weight_kg, updated_at');
+  result = await f.invoke(path + '&cursor=' + result.body.nextCursor);
+  assert.deepEqual(result.body.data.map((item) => item.date), ['2026-08-13']);
+  assert.equal(result.body.hasMore, false);
+  assert.equal(result.body.nextCursor, null);
+  result = await f.invoke('weight?limit=1');
+  assert.deepEqual(result.body.data.map((item) => item.date), ['2026-08-17']);
+  result = await f.invoke('weight?start_date=2026-08-14&end_date=2026-08-14');
+  assert.deepEqual(result.body, { success: true, data: [], hasMore: false, nextCursor: null });
+  f.state.tableError = 'yudan_weight_records';
+  result = await f.invoke('weight');
+  assert.equal(result.response.status, 500);
+  assert.doesNotMatch(result.body.error, /Fixture/);
+});
+
+test('invalid schedule and weight filters fail before owner discovery or database reads', async () => {
+  const f = fixture();
+  for (const route of [
+    'weight?limit=0', 'weight?limit=101', 'weight?limit=1.5', 'weight?limit=1e2',
+    'weight?limit=1&limit=2', 'weight?cursor=2026-04-31', 'weight?end_date=2026-08-12',
+    'vaccines?status=unknown', 'vaccines?q=%20', 'vaccines?start_date=2026-08-31&end_date=2026-08-01',
+    'vaccines?include_versions=true&include_versions=false',
+    'care?start_date=2026-01-01', 'care?start_date=2026-02-29&end_date=2026-03-01',
+  ]) assert.equal((await f.invoke(route)).response.status, 400, route);
+  assert.deepEqual(f.calls, []);
+});
+
+test('MCP carries a single health row version from lookup to save and redacts unrelated columns', async () => {
+  const f = fixture();
+  const row = { id: 'weight-row', measured_on: '2026-08-13', weight_kg: 3.08, updated_at: version };
+  const stored = { ...row, note: 'private', user_id: ownerId, height_cm: 53 };
+  f.state.tables.yudan_weight_records = [stored];
+  const lookup = await f.mcp('list_weight_records', { start_date: row.measured_on, end_date: row.measured_on });
+  const first = lookup.structuredContent.data[0];
+  const input = { request_id: crypto.randomUUID(), date: first.date, weight: 3.3, expected_updated_at: first.updated_at };
+  f.state.rpcResult = { data: { created: false, record: { ...stored, weight_kg: 3.3 } }, error: null };
+  const saved = await f.mcp('save_weight', input);
+  assert.deepEqual(saved.structuredContent.data.record, { ...row, weight_kg: 3.3 });
+  assert.equal(saved.structuredContent.request_id, input.request_id);
+  assert.equal(rpcs(f)[0].args.p_expected_updated_at, version);
+  assert.equal(rpcs(f)[0].args.p_check_version, true);
+  assert.deepEqual(queries(f).map((query) => query.table), ['yudan_weight_records']);
+  f.state.rpcResult = { data: { conflict: true, current: stored }, error: null };
+  const conflict = await f.mcp('save_weight', { ...input, request_id: crypto.randomUUID() });
+  assert.equal(conflict.isError, true);
+  assert.equal(conflict.structuredContent.status, 409);
+  assert.deepEqual(conflict.structuredContent.current, row);
+  assert.ok(!JSON.stringify([saved, conflict]).includes(ownerId));
+});
+
+test('MCP distinguishes rejected vaccination writes from unconfirmed failures', async () => {
+  const f = fixture();
+  f.state.tables.yudan_vaccine_records = [vaccineRecord('active-plan')];
+  const lookup = await f.mcp('get_vaccine_schedule', { q: '测试', status: 'completed' });
+  const plan = lookup.structuredContent.data[0];
+  assert.equal(plan.updated_at, version);
+  assert.equal(plan.record_plan_id, 'active-plan');
+  const input = { request_id: crypto.randomUUID(), plan_id: plan.plan_id, actual_date: '2026-08-18', expected_updated_at: plan.updated_at };
+  for (const [error, status, code] of [
+    [{ code: '22023', message: 'Mutation ID reused' }, 409, 'IDEMPOTENCY_CONFLICT'],
+    [{ code: '23503', message: 'private yudan_vaccine_records_plan_id_fkey' }, 404, 'VACCINE_PLAN_NOT_FOUND'],
+    [{ code: '23503', message: 'private unrelated constraint' }, 500, undefined],
+    [{ code: '22023', message: 'private other failure' }, 500, undefined],
+  ]) {
+    f.state.rpcResult = { data: null, error };
+    const result = await f.mcp('save_vaccination', input);
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.status, status);
+    assert.equal(result.structuredContent.code, code);
+    assert.equal(result.structuredContent.request_id, input.request_id);
+    assert.doesNotMatch(JSON.stringify(result), /private|Mutation ID reused/);
+    if (status !== 500) assert.doesNotMatch(result.structuredContent.error, /未确认/);
+  }
+  assert.equal(rpcs(f).length, 4);
+  assert.equal(queries(f).length, 2);
+});
+
+test('vaccine filters compose aliases, source record status and suggested dates without extra reads', async () => {
+  const f = fixture();
+  f.state.tables.yudan_vaccine_catalog = [
+    plan('first', { aliases: ['ExampleVax'] }),
+    plan('second', { sort_order: 2, dose: '第2剂', aliases: ['ExampleVax'], age_months: 1 }),
+    plan('other', { sort_order: 3, vaccine: '另一种', age_months: 1 }),
+  ];
+  f.state.tables.yudan_vaccine_records = [vaccineRecord('first')];
+  const result = await f.invoke('vaccines?include_versions=true&q=examplevax&status=pending&start_date=2026-09-12&end_date=2026-09-12');
+  assert.deepEqual(result.body.data.map((item) => item.plan_id), ['second']);
+  assert.equal(result.body.data[0].updated_at, null);
+  assert.equal(result.body.data[0].record_plan_id, null);
+  assert.equal(queries(f).length, 2);
+  const done = await f.invoke('vaccines?include_versions=true&status=completed&start_date=2026-08-12&end_date=2026-08-12');
+  assert.equal(done.body.data.length, 1);
+  assert.equal(done.body.data[0].actual_date, '2026-08-15');
+  assert.equal(done.body.data[0].record_plan_id, 'first');
+  assert.equal(done.body.data[0].updated_at, version);
+  assert.deepEqual((await f.invoke('vaccines?q=other')).body.data.map((item) => item.plan_id), ['other']);
+  assert.deepEqual((await f.invoke('vaccines?q=nonexistent')).body.data, []);
 });
 
 test('vaccine schedule uses two reads and preserves active ordering and legacy retired-record matching order', async () => {
@@ -244,6 +391,9 @@ test('vaccine schedule uses two reads and preserves active ordering and legacy r
     'plan_id', 'vaccine', 'dose', 'age_label', 'funding', 'prevents', 'audience', 'region', 'schedule_version',
     'schedule_note', 'source', 'suggested_date', 'actual_date',
   ].sort());
+  const versioned = await f.invoke('vaccines?include_versions=true&q=z-active');
+  assert.equal(versioned.body.data[0].record_plan_id, 'a-retired');
+  assert.equal(versioned.body.data[0].updated_at, version);
 });
 
 test('full dashboard still maps retired and unknown plans without exposing internal catalog flags', async () => {

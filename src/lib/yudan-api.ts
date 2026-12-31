@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isGitHubProvider, isOwnerEmail } from '../../lib/auth';
 import { getSupabaseAdminClient } from '../../lib/supabase';
 import { validateHealthDate, type HealthMutation } from './health-records';
+import type { WeightQuery } from './query-filters';
 import { YUDAN_BIRTHDAY } from './yudan-profile';
 
 export type YudanVaccineRecord = {
@@ -257,9 +258,29 @@ async function readAllHealthRows(supabase: SupabaseClient, table: string, column
   }
 }
 
+const weightColumns = 'id, measured_on, weight_kg, updated_at';
+
+function weightRecord(record: YudanWeightDatabaseRow): YudanWeightRecord {
+  return { id: record.id, date: record.measured_on, weight: Number(record.weight_kg), updated_at: record.updated_at };
+}
+
 export async function getWeightRecords(supabase: SupabaseClient, userId: string) {
-  const rows = await readAllHealthRows(supabase, 'yudan_weight_records', 'id, measured_on, weight_kg, updated_at', userId, 'measured_on');
-  return (rows as YudanWeightDatabaseRow[]).map((record) => ({ id: record.id, date: record.measured_on, weight: Number(record.weight_kg), updated_at: record.updated_at } satisfies YudanWeightRecord));
+  const rows = await readAllHealthRows(supabase, 'yudan_weight_records', weightColumns, userId, 'measured_on');
+  return (rows as YudanWeightDatabaseRow[]).map(weightRecord);
+}
+
+export async function getWeightPage(supabase: SupabaseClient, userId: string, filters: WeightQuery) {
+  const { start_date, end_date, cursor, limit = 30 } = filters;
+  let query = supabase.from('yudan_weight_records').select(weightColumns).eq('user_id', userId);
+  if (start_date) query = query.gte('measured_on', start_date);
+  if (end_date) query = query.lte('measured_on', end_date);
+  // (user_id, measured_on) is unique. Fetch just one extra row to detect the next page.
+  if (cursor) query = query.lt('measured_on', cursor);
+  const { data, error } = await query.order('measured_on', { ascending: false }).limit(limit + 1);
+  if (error) throw error;
+  const rows = (data || []).slice(0, limit).map(weightRecord);
+  const hasMore = (data?.length ?? 0) > limit;
+  return { data: rows, hasMore, nextCursor: hasMore ? rows.at(-1)!.date : null };
 }
 
 function vaccineRecords(rows: YudanVaccineDatabaseRow[], catalog: YudanVaccinePlan[]) {
@@ -299,12 +320,23 @@ export class HealthConflictError extends Error {
   constructor(public current: unknown) { super('记录已被其他设备修改。输入已保留，请重新读取后确认。'); }
 }
 
+export class HealthRequestError extends Error {
+  constructor(message: string, public status: number, public code: string) { super(message); }
+}
+
 export async function mutateHealthRecord(supabase: SupabaseClient, userId: string, mutation: HealthMutation) {
   const { data, error } = await supabase.rpc('mutate_yudan_health_record', {
     p_user_id: userId, p_kind: mutation.kind, p_key: mutation.key, p_action: mutation.action,
     p_changes: mutation.changes, p_check_version: mutation.expected_updated_at !== undefined,
     p_expected_updated_at: mutation.expected_updated_at ?? null, p_request_id: mutation.request_id,
   });
+  // These are definitive rejections, not uncertain failures that should be retried verbatim.
+  if (error?.code === '22023' && error.message === 'Mutation ID reused') {
+    throw new HealthRequestError('此请求编号已用于其他内容。请核对原操作，确认是新操作后再用新编号提交。', 409, 'IDEMPOTENCY_CONFLICT');
+  }
+  if (error?.code === '23503' && mutation.kind === 'vaccine' && error.message.includes('yudan_vaccine_records_plan_id_fkey')) {
+    throw new HealthRequestError('未找到该疫苗计划，请重新查询计划并确认剂次。', 404, 'VACCINE_PLAN_NOT_FOUND');
+  }
   if (error) throw new Error(error.message);
   if (data.conflict) throw new HealthConflictError(data.current);
   return data as { created: boolean; record: Record<string, unknown> | null };

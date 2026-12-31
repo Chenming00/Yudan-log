@@ -8,6 +8,7 @@ import { POST as add } from './add';
 import { PATCH as edit } from './edit';
 import { DELETE as remove } from './delete';
 import { GET as dashboard } from './yudan/index';
+import { GET as weights } from './yudan/weight';
 import { GET as vaccines } from './yudan/vaccines';
 import { GET as care } from './yudan/care';
 import { POST as records } from './yudan/records';
@@ -15,7 +16,7 @@ import { POST as records } from './yudan/records';
 const routes: Record<string, APIRoute> = {
   'GET /api/list': list, 'GET /api/monthly': monthly,
   'POST /api/add': add, 'PATCH /api/edit': edit, 'DELETE /api/delete': remove,
-  'GET /api/yudan': dashboard, 'GET /api/yudan/vaccines': vaccines,
+  'GET /api/yudan': dashboard, 'GET /api/yudan/weight': weights, 'GET /api/yudan/vaccines': vaccines,
   'GET /api/yudan/care': care, 'POST /api/yudan/records': records,
 };
 

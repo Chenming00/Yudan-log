@@ -76,6 +76,19 @@ test('ledger migration executes real PostgreSQL queries with stable full-dataset
       await db.exec("set timezone = 'UTC'");
     });
 
+    await t.test('date ranges compose with paging and filters across the Shanghai month boundary', async () => {
+      const query = new URLSearchParams('start_date=2026-01-31&end_date=2026-02-01&limit=1&type=expense&category=未分类');
+      const first = await readLedgerList(client, query);
+      assert.deepEqual(first.data.map((row) => row.id), [id(6)]);
+      assert.equal(first.hasMore, true);
+      query.set('cursor', first.nextCursor);
+      const next = await readLedgerList(client, query);
+      assert.deepEqual(next.data.map((row) => row.id), [id(5)]);
+      assert.equal(next.hasMore, false);
+      const day = await readLedgerList(client, new URLSearchParams('start_date=2026-01-31&end_date=2026-01-31'));
+      assert.deepEqual(day.data.map((row) => row.id), [id(5)]);
+    });
+
     await t.test('normalized aliases, null categories, numeric and literal punctuation search agree with UI matching', async () => {
       await insert(20, 160, 'expense', 'feeding', '2026-09-01T00:00:00Z', null, '100%_(A,B)', 'Brand', '订单号000123');
       await insert(21, 16.25, 'expense', '', '2026-09-02T00:00:00Z', null, '奶嘴');

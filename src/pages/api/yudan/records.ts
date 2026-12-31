@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { json, validateWriteAuth } from '../../../lib/http';
-import { getOwnerContext, HealthConflictError, mutateHealthRecord } from '../../../lib/yudan-api';
+import { getOwnerContext, HealthConflictError, HealthRequestError, mutateHealthRecord } from '../../../lib/yudan-api';
 import { validateHealthMutation } from '../../../lib/health-records';
 
 export const POST: APIRoute = async ({ request }) => {
@@ -21,6 +21,7 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ success: true, data }, { headers });
   } catch (error) {
     if (error instanceof HealthConflictError) return json({ error: error.message, current: error.current }, { status: 409, headers });
-    return json({ error: error instanceof Error ? error.message : '记录保存失败，请稍后重试。' }, { status: 500, headers });
+    if (error instanceof HealthRequestError) return json({ error: error.message, code: error.code }, { status: error.status, headers });
+    return json({ error: '记录保存失败，请稍后重试。' }, { status: 500, headers });
   }
 };

@@ -14,21 +14,36 @@
 
 `POST /api/mcp` 提供无状态 Streamable HTTP MCP 服务（官方 TypeScript SDK），复用本指南中的业务接口和数据库权限。每次请求都需要 `Authorization: Bearer <API_KEY>`，包括初始化和工具列表查询。健康记录不会匿名返回；不接受 URL 查询参数中的 Key，也不提供 OAuth 登录。
 
-用户操作步骤、可复制的 Cursor 配置与 Claude Code 命令见[关于页 MCP 指南](https://cost.ykn.cm/about#mcp)。本地使用 `http://localhost:4321/api/mcp`。
+用户操作步骤、可复制的 Cursor 配置与 Claude Code 命令见 [MCP 接入指南](https://cost.ykn.cm/mcp)。本地使用 `http://localhost:4321/api/mcp`。
 
 | MCP 工具 | 复用接口 |
 | --- | --- |
+| `check_connection` | 无参数。仅验证连接和密钥，返回北京时间的 `today`，不访问数据库 |
 | `list_transactions` | `GET /api/list` |
 | `get_monthly_summary` | `GET /api/monthly` |
 | `add_transaction` | `POST /api/add` |
 | `edit_transaction` | `PATCH /api/edit` |
 | `delete_transaction` | `DELETE /api/delete` |
 | `get_dashboard` | `GET /api/yudan` |
-| `get_vaccine_schedule` | `GET /api/yudan/vaccines` |
+| `list_weight_records` | `GET /api/yudan/weight` |
+| `get_vaccine_schedule` | `GET /api/yudan/vaccines?include_versions=true` |
 | `get_care_schedule` | `GET /api/yudan/care` |
 | `save_weight`、`save_vaccination` | `POST /api/yudan/records` |
 
-MCP 写入必须提供 UUID `request_id`；不明确的失败应复用原编号和内容重试。编辑/删除账单必须携带账单行的 `expected_version`。体重/接种保存必须先读取 `get_dashboard`，已有记录传 `expected_updated_at`，新记录传 `null`；疫苗同时先查询计划，使用返回的 `plan_id`。版本冲突以工具结果的 `isError: true` 和 `status: 409` 返回，不自动覆盖。
+账单明细、体重、疫苗计划和儿保安排都可传入 `start_date` 与 `end_date`，两者须成对提供。日期按北京时间计算，包含首尾两天。查单日时填相同日期。疫苗按建议接种日期筛选。账单和体重明细有分页，`hasMore` 为真时保留筛选条件，将 `nextCursor` 作为下一页的 `cursor`。
+
+| 查询示例 | 工具 | 参数 |
+| --- | --- | --- |
+| 跨月查奶粉支出 | `list_transactions` | `{"start_date":"2026-09-25","end_date":"2026-10-01","type":"expense","q":"奶粉"}` |
+| 最近两次体重 | `list_weight_records` | `{"limit":2}` |
+| 尚未登记的乙肝疫苗计划 | `get_vaccine_schedule` | `{"q":"乙肝","status":"pending"}` |
+| 12 月儿保安排 | `get_care_schedule` | `{"start_date":"2026-12-01","end_date":"2026-12-31"}` |
+
+MCP 写入必须提供 UUID `request_id`。结果未确认时复用原编号和内容重试。编辑或删除账单必须携带账单行的 `expected_version`。版本冲突以工具结果的 `isError: true` 和 `status: 409` 返回，不自动覆盖。
+
+保存体重前用 `list_weight_records` 查测量当天，登记接种前用 `get_vaccine_schedule` 核对计划和剂次。把目标记录的 `updated_at` 原样传给 `expected_updated_at`，新记录传 `null`。如果非空的 `record_plan_id` 与 `plan_id` 不同，先用 `get_dashboard` 核对历史记录并向用户确认，避免将旧计划记录的版本用于新计划。
+
+MCP 保存健康记录时，成功回执和版本冲突中的记录仅包含 ID、版本及本次涉及的测量或接种字段。相同请求编号用于不同内容时返回 `409` / `IDEMPOTENCY_CONFLICT`，请核对原操作。计划 ID 不存在时返回 `404` / `VACCINE_PLAN_NOT_FOUND`，请重新查询计划。两种情况都不应自动重试。
 
 正常结果同时提供文本 JSON 与 `structuredContent`。业务错误以 `isError: true` 返回，保留可操作的校验/冲突信息；服务端错误隐藏内部详情，账本错误保留错误码及追踪编号。HTTP 层缺少 Key 返回 `401`、不允许的 `Origin` 返回 `403`、非 `POST` 返回 `405`、请求体超过 64 KiB 返回 `413`。原生客户端可以不发送 `Origin`；浏览器请求仅允许与 MCP 端点同源，不开放跨域访问。
 
@@ -54,6 +69,7 @@ MCP 写入必须提供 UUID `request_id`；不明确的失败应复用原编号�
 | 参数 | 说明 |
 | --- | --- |
 | `year`、`month` | 同时提供时限定月份；年份为整数 1000–9998，月份为整数 1–12，导出也应传入当前月份 |
+| `start_date`、`end_date` | 一对 `YYYY-MM-DD` 日期，包含首尾两天，可跨月或跨年。不能与 `year`、`month` 同时提供 |
 | `type` | `expense` 或 `income`，未提供时不过滤类型 |
 | `category` | 分类；中文、英文或 emoji 别名统一匹配，`all` 表示全部，`未分类` 包含 NULL 和空分类 |
 | `q` | 品牌、商品、备注、分类关键词，以及去掉末尾小数零后的金额文本部分匹配（如 `29.90` 作为 `29.9` 搜索） |
@@ -161,6 +177,10 @@ curl https://cost.ykn.cm/api/yudan \
 记录 ID 现在由数据库生成 UUID。业务去重键不变：体重使用“账号 + 测量日期”，
 接种使用“账号 + `plan_id`”。调用方不应根据 ID 判断是否为同一条业务记录。
 
+## 查询体重
+
+`GET /api/yudan/weight` 需要 API Key。仅查询当前所有者的体重，按测量日期倒序返回。支持 `start_date`、`end_date`、`limit`（默认 30，范围 1–100）和 `cursor`。每行包含 `id`、`date`、`weight`（公斤）和 `updated_at`。无记录时 `data` 为空数组，最后一页的 `hasMore` 为 `false`、`nextCursor` 为 `null`。
+
 ## 新增或更新体重
 
 ```bash
@@ -202,6 +222,10 @@ curl https://cost.ykn.cm/api/yudan/vaccines \
 
 每个项目包含稳定的 `plan_id`、标准名称、剂次、建议日期和已登记的实际日期。
 推荐先读取此接口，再用 `plan_id` 登记。
+
+可用 `q` 搜索名称、别名或计划 ID，用 `status=pending` 查询未登记项目，或用 `status=completed` 查询已登记项目。可按建议接种日期传 `start_date` 和 `end_date`。指定 `include_versions=true` 时附带实际记录所属的 `record_plan_id` 和 `updated_at`，没有记录时均为 `null`。不传参数时保持原返回格式。
+
+`GET /api/yudan/care` 使用同样的日期参数筛选儿保安排，不传日期时返回全部项目。
 
 ## 登记接种日期
 

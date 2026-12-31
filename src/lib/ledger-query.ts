@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { categoryLabel } from '../../lib/categories';
 import { daysInShanghaiMonth, shanghaiDayRange, shanghaiMonthRange } from '../../lib/timezone';
+import { dateRangeQuery } from './query-filters';
 
 export class LedgerQueryError extends Error {
   constructor(message: string, public status = 400, public code = 'INVALID_QUERY') { super(message); }
@@ -53,10 +54,32 @@ export function parseLedgerMonth(params: URLSearchParams, required = true): { ye
 export function normalizeLedgerLimit(value: string | null): number {
   return value === null ? 30 : integerParam(value, 'limit', 1, 100);
 }
-export function parseLedgerListQuery(params: URLSearchParams, daily = false) {
+
+function ledgerDateRange(params: URLSearchParams, daily: boolean) {
   const month = parseLedgerMonth(params, daily);
-  const day = daily && month ? integerParam(singleParam(params, 'day'), 'day', 1, daysInShanghaiMonth(month.year, month.month)) : null;
-  const range = month ? day === null ? shanghaiMonthRange(month.year, month.month) : shanghaiDayRange(month.year, month.month, day) : null;
+  if (month) {
+    if (params.has('start_date') || params.has('end_date')) throw new LedgerQueryError('日期范围不能与 year、month 同时使用');
+    if (!daily) return shanghaiMonthRange(month.year, month.month);
+    const day = integerParam(singleParam(params, 'day'), 'day', 1, daysInShanghaiMonth(month.year, month.month));
+    return shanghaiDayRange(month.year, month.month, day);
+  }
+  const dates = dateRangeQuery.safeParse({
+    start_date: singleParam(params, 'start_date') ?? undefined,
+    end_date: singleParam(params, 'end_date') ?? undefined,
+  });
+  if (!dates.success) throw new LedgerQueryError(dates.error.issues[0].message);
+  const { start_date, end_date } = dates.data;
+  if (!start_date || !end_date) return null;
+  const day = (value: string) => {
+    const [year, month, date] = value.split('-').map(Number);
+    return shanghaiDayRange(year, month, date);
+  };
+  // ledger_list uses an exclusive upper bound, including sub-millisecond purchases.
+  return { startISO: day(start_date).startISO, endISO: day(end_date).endISO };
+}
+
+export function parseLedgerListQuery(params: URLSearchParams, daily = false) {
+  const range = ledgerDateRange(params, daily);
   const cursor = decodeLedgerCursor(singleParam(params, 'cursor'));
   const type = singleParam(params, 'type');
   if (type && !['all', 'expense', 'income'].includes(type)) throw new LedgerQueryError('收支类型不合法');

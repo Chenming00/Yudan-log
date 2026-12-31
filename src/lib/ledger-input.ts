@@ -23,6 +23,16 @@ export interface LedgerWrite {
   transaction_time?: string | null;
 }
 
+// Both the HTTP and MCP inputs allow minute precision and an explicit empty value.
+export function ledgerTimeError(time: unknown) {
+  if (time === null || time === '') return null;
+  const match = typeof time === 'string' ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(time) : null;
+  if (!match || typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return '时间须为包含时区的 ISO 8601 格式或 null';
+  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = match.slice(1).map((part) => Number(part || 0));
+  if (year < 1000 || year > 9998 || month < 1 || month > 12 || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate() || hour > 23 || minute > 59 || second > 59 || offsetHour > 23 || offsetMinute > 59) return '交易日期或时间不合法';
+  return null;
+}
+
 export function parseLedgerInput(value: unknown, editing = false): { id?: string; fields: LedgerWrite } {
   const input = ledgerObject(value);
   const fields: LedgerWrite = {};
@@ -47,15 +57,10 @@ export function parseLedgerInput(value: unknown, editing = false): { id?: string
     fields[key] = key === 'category' && text ? categoryLabel(text) : text || null;
   }
   if (input.transaction_time !== undefined) {
-    if (input.transaction_time === null || input.transaction_time === '') fields.transaction_time = null;
-    else {
-      const time = input.transaction_time;
-      const match = typeof time === 'string' ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(time) : null;
-      if (!match || typeof time !== 'string' || !Number.isFinite(Date.parse(time))) throw new LedgerInputError('时间须为包含时区的 ISO 8601 格式或 null');
-      const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = match.slice(1).map((part) => Number(part || 0));
-      if (year < 1000 || year > 9998 || month < 1 || month > 12 || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate() || hour > 23 || minute > 59 || second > 59 || offsetHour > 23 || offsetMinute > 59) throw new LedgerInputError('交易日期或时间不合法');
-      fields.transaction_time = new Date(time).toISOString();
-    }
+    const time = input.transaction_time;
+    const error = ledgerTimeError(time);
+    if (error) throw new LedgerInputError(error);
+    fields.transaction_time = typeof time === 'string' && time ? new Date(time).toISOString() : null;
   }
   if (editing && Object.keys(fields).length === 0) throw new LedgerInputError('请提供要修改的字段');
   return { id: typeof input.id === 'string' ? input.id : undefined, fields };

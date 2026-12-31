@@ -49,7 +49,7 @@ const troubleshooting = [
       <ol class="mt-5 space-y-5 text-sm leading-7 text-muted-foreground">
         <li><strong class="font-semibold text-foreground">1. 获取 API Key。</strong>向站点维护者获取，与服务端 API_KEY 一致。不要填写 Supabase Secret Key 或 GitHub 登录令牌。</li>
         <li><strong class="font-semibold text-foreground">2. 添加 MCP 服务。</strong>选择下面的客户端配置，把 YOUR_API_KEY 换成自己的 Key。配置含有凭据，请保存在个人配置中，不要提交到公开仓库。</li>
-        <li><strong class="font-semibold text-foreground">3. 连接并开始对话。</strong>在客户端启用 yudan-log，确认工具列表出现，再试试下面的对话示例。修改或删除时，先让 AI 查清楚目标记录。</li>
+        <li><strong class="font-semibold text-foreground">3. 验证连接。</strong>启用 yudan-log 后，先让 AI 调用 <code>check_connection</code>。如果返回 <code>connected: true</code> 和按北京时间计算的日期，说明连接成功。这一步不访问数据库。</li>
       </ol>
 
       <details open class="mt-6 min-w-0 rounded-xl border border-border">

@@ -24,7 +24,9 @@ for (const width of [360, 1280]) {
     await page.screenshot({ path: testInfo.outputPath(`mcp-intro-${width}.png`) });
     const guide = page.locator('#mcp');
     await expect(guide.getByRole('heading', { name: '用 MCP 连上鱼蛋看板' })).toBeVisible();
-    await expect(guide.getByRole('heading', { name: '可用的 10 个工具' })).toBeVisible();
+    await expect(guide.getByRole('heading', { name: '可用的 12 个工具' })).toBeVisible();
+    await expect(guide.locator('#mcp-tools code')).toHaveCount(12);
+    await expect(guide.locator('#mcp-tools').getByText('list_weight_records', { exact: true })).toBeVisible();
     await guide.getByRole('button', { name: '复制 MCP 地址' }).click();
     await expect(guide.getByRole('status')).toContainText('已复制');
     const endpoint = 'https://cost.ykn.cm/api/mcp';
@@ -68,9 +70,19 @@ test('real Astro MCP route authenticates, lists tools and calls an existing read
   }
   const initialized = await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'browser-test', version: '1' } });
   expect(initialized.result.serverInfo.name).toBe('yudan-log');
-  expect((await rpc('tools/list')).result.tools).toHaveLength(10);
+  expect((await rpc('tools/list')).result.tools).toHaveLength(12);
+  const check = await rpc('tools/call', { name: 'check_connection', arguments: {} });
+  expect(check.result.structuredContent.data).toEqual({
+    connected: true, today: '2026-09-24', time_zone: 'Asia/Shanghai', database_checked: false,
+  });
   const result = await rpc('tools/call', { name: 'get_care_schedule', arguments: {} });
   expect(result.result.isError).toBeUndefined();
   expect(result.result.structuredContent.data.provider).toBe('卓正儿童保健');
   expect(result.result.structuredContent.data.milestones.length).toBeGreaterThan(0);
+  const filtered = await rpc('tools/call', { name: 'get_care_schedule', arguments: { start_date: '2026-10-12', end_date: '2026-10-12' } });
+  expect(filtered.result.structuredContent.data.milestones.map((item) => item.date)).toEqual(['2026-10-12']);
+  const empty = await rpc('tools/call', { name: 'get_care_schedule', arguments: { start_date: '2026-10-13', end_date: '2026-10-15' } });
+  expect(empty.result.structuredContent.data.milestones).toEqual([]);
+  expect((await request.get('/api/yudan/weight')).status()).toBe(401);
+  expect((await request.get('/api/yudan/weight?limit=101', { headers })).status()).toBe(400);
 });

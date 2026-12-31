@@ -1,12 +1,27 @@
 import type { APIRoute } from 'astro';
 import { readExpectedVersion } from '../../../lib/health-records';
 import { getErrorMessage, json, validateApiKey } from '../../../lib/http';
+import { parseHealthQuery, weightQuery } from '../../../lib/query-filters';
 import {
   HealthConflictError,
   getOwnerContext,
+  getWeightPage,
   readDate,
   upsertWeightRecord,
 } from '../../../lib/yudan-api';
+
+export const GET: APIRoute = async ({ request }) => {
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!validateApiKey(request)) return json({ error: 'API Key 无效或未提供' }, { status: 401, headers });
+  const filters = parseHealthQuery(request, weightQuery);
+  if ('error' in filters) return json({ error: filters.error }, { status: 400, headers });
+  try {
+    const { supabase, userId } = await getOwnerContext();
+    return json({ success: true, ...await getWeightPage(supabase, userId, filters.data) }, { headers });
+  } catch {
+    return json({ error: '读取体重记录失败。' }, { status: 500, headers });
+  }
+};
 
 export const POST: APIRoute = async ({ request }) => {
   if (!validateApiKey(request)) {

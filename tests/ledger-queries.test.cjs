@@ -44,6 +44,23 @@ test('strict filters reject partial months, fractional numbers, repeated values 
   assert.equal(parseLedgerListQuery(params('q=_(%,)')).p_search, '_(%,)');
 });
 
+test('date filters include entire Shanghai days and never silently broaden invalid ranges', () => {
+  const single = parseLedgerListQuery(params('start_date=2024-02-29&end_date=2024-02-29&type=income'));
+  assert.equal(single.p_start, '2024-02-28T16:00:00.000Z');
+  assert.equal(single.p_end, '2024-02-29T16:00:00.000Z');
+  assert.equal(single.p_type, 'income');
+  const range = 'start_date=2026-12-30&end_date=2027-01-02';
+  const crossYear = parseLedgerListQuery(params(range));
+  assert.equal(crossYear.p_start, '2026-12-29T16:00:00.000Z');
+  assert.equal(crossYear.p_end, '2027-01-02T16:00:00.000Z');
+  for (const query of [
+    'start_date=2026-09-01', 'end_date=2026-09-01', 'start_date=&end_date=',
+    'start_date=2026-02-29&end_date=2026-03-01', 'start_date=2026-09-02&end_date=2026-09-01',
+    range + '&start_date=2026-12-11', range + '&year=2026&month=12',
+  ]) assert.throws(() => parseLedgerListQuery(params(query)), { status: 400 });
+  assert.throws(() => parseLedgerListQuery(params(range + '&year=2026&month=12&day=31'), true), { status: 400 });
+});
+
 test('RPC list uses a lookahead row and effective timestamp without reordering records', async () => {
   const rows = [
     { id, transaction_time: cursor.time, created_at: '2026-10-01T00:00:00Z' },
